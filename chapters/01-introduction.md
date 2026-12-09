@@ -18,7 +18,7 @@ Structured query language (SQL) is a popular and powerful tool for interacting w
 
 The lessons in this book are designed to teach SQL. They are targeted to beginners and assume no prior database knowledge. The set of lessons is also a comprehensive reference. It covers basic, intermediate and advanced SQL topics. They describe some principles of database design that will complement your understanding of SQL.
 
-## The DBMS Used in This Book
+## The DBMS Used in This Book >>:)
 
 The lessons in this set are written specifically for PostgreSQL, one of the most popular open-source relational database systems. Standard SQL is largely the same across different Database Management Systems (DBMS), but many features — functions, data types, and some syntax — vary from one DBMS to the next. Rather than try to cover every possible DBMS, this book focuses on PostgreSQL exclusively, so that every example can be shown precisely as you'd actually type it, with no "your DBMS may vary" caveats.
 
