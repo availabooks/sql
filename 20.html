@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>SQL and Database Management</title>
+<!-- external libraries -->
+<script src="https://unpkg.com/turndown/dist/turndown.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/vanjs-org/van/public/van-1.6.1.nomodule.min.js" type="text/javascript"></script>
+<!-- font links -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet"/>
+<!-- button icon -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/>
+<link rel="stylesheet" href="https://availabooks.org/dev/css.css"/>
+<script src="https://availabooks.org/dev/reader-store.js" defer></script>
+<script src="https://availabooks.org/dev/synced-storage.js" defer></script>
+<script src="https://availabooks.org/dev/notes-store.js" defer></script>
+<script src="https://availabooks.org/dev/save-status.js" defer></script>
+<script src="https://availabooks.org/dev/page-volume.js" defer></script>
+<script src="https://availabooks.org/dev/system.js" defer></script>
+<script src="https://availabooks.org/dev/websql.js" defer></script>
+<script src="https://availabooks.org/dev/feedback.js" defer></script>
+<script src="https://availabooks.org/dev/annotations-anchor.js" defer></script>
+<script src="https://availabooks.org/dev/annotations.js" defer></script>
+<script type="text/javascript">
+	// `|| location.origin` matters even though https://availabooks.org is
+	// usually "" (root-relative, see the <head> comment above): several
+	// frozen tools/system-files modules (assessment.js, sql.js) branch on
+	// `window.SYSTEM_FILES_BASE` being *truthy* to decide "are we
+	// Cloudflare-hosted at all" before building their own lazy-load URLs —
+	// an empty string would read as false and misroute them into decommissioned
+	// Blogger-JSONP code. This keeps the static tags above root-relative
+	// (fast, no extra hop) while still giving those modules a real,
+	// always-truthy origin to build their own dev-relative
+	// URLs from.
+	const SYSTEM_FILES_BASE = "https://availabooks.org" || location.origin
+	const SYSTEM_VERSION = "dev"
+	// Mirrored onto window so other system modules (sql.js, assessment.js,
+	// etc.) can still build SYSTEM_FILES_BASE/SYSTEM_VERSION-relative URLs
+	// for scripts they only decide to lazily load once the page is already
+	// running (e.g. sql-grader.js).
+	window.SYSTEM_FILES_BASE = SYSTEM_FILES_BASE
+	window.SYSTEM_VERSION = SYSTEM_VERSION
+
+    function loadCrossOrigin(src){
+        const script = document.createElement("script");
+        script.src = src
+        document.head.appendChild(script);
+    }
+
+    // Still needed: other frozen system modules (sql.js, websql.js,
+    // assessment.js) make their own independent Blogger JSONP calls with
+    // &callback=loadCode — this isn't dead code just because our own
+    // system.js/css.css loading stopped using it.
+    function loadCode(x){
+      injectJs(x.feed.entry[0].content.$t)
+    }
+
+    function injectJs(code){
+      const s = document.createElement(`script`)
+      s.replaceChildren(code)
+      document.head.appendChild(s)
+    }
+
+    function loadBook() {
+      // Unlike Blogger, this page's own origin serves book.json as a plain
+      // static JSON asset (see staticSite.js's buildBookJson) — no feed
+      // shape to unwrap, just fetch and hand it to initialize(). Relative
+      // (not root-relative) so it still resolves correctly when served
+      // under a path prefix (e.g. availabooks.org/js/).
+      fetch('book.json')
+        .then((response) => response.json())
+        .then((bookInfo) => initialize(bookInfo));
+    }
+  </script>
+<meta name="availabooks-clip-base" content="audio/">
+</head>
+<body>
+<div id="msg-galley"></div>
+<div class="index-boxnbt">
+<header class="entry-header" style="display:flex;align-items:center;justify-content:space-between;">
+<button type="button" class="material-symbols-outlined menu-button open-menu-button" onclick="showMenu()" aria-label="Contents and tools" aria-controls="menu" aria-expanded="false">menu</button>
+<h1 class="post-title entry-title" itemprop="headline"><span id='title'>Updating and Deleting Data</span></h1>
+<button type="button" class="material-symbols-outlined menu-button login-button" onclick="handleLogin()" title="Log in" aria-label="Log in" aria-expanded="false">person</button>
+</header>
+<div id="menu" role="dialog" aria-label="Contents and tools" hidden></div>
+<div class="post-body entry-content" data-pagefind-body><h1 data-pagefind-meta="title" data-block-id="9cpof8">Chapter 20: Updating and Deleting Data</h1><div class="learning" data-block-id="6g04al">
+<p>Learning Objectives</p>
+<div class="objectives">
+<ol type="1">
+<li>Use the UPDATE statement to modify specific rows or all rows in a table.</li>
+<li>Set a column's value to NULL to remove existing data.</li>
+<li>Use the DELETE statement to remove specific rows or all rows from a table.</li>
+<li>Describe best practices for using UPDATE and DELETE safely.</li>
+</ol>
+</div>
+</div>
+<h2 data-number="20.1" id="updating-data" data-block-id="smkjq8"><span class="header-section-number">20.1</span> Updating Data</h2>
+<p data-block-id="89hldj">To update (modify) data in a table, you use the UPDATE statement. UPDATE can be used in two ways:</p>
+<ul>
+<li data-block-id="amnlxc">To update specific rows in a table</li>
+<li data-block-id="p97eiu">To update all rows in a table</li>
+</ul>
+<p data-block-id="hl1t1p">You'll now take a look at each of these uses.</p>
+<div class="caution" data-block-id="n1tr8l">
+<blockquote>
+<p><strong>Don't Omit the WHERE Clause.</strong> Special care must be exercised when using UPDATE because it is all too easy to mistakenly update every row in your table. Please read this entire section on UPDATE before using this statement.</p>
+</blockquote>
+</div>
+<div class="tip" data-block-id="c3dje1">
+<blockquote>
+<p><strong>UPDATE and Security.</strong> Use of the UPDATE statement might require special security privileges in client/server DBMSs. Before you attempt to use UPDATE, make sure you have adequate security privileges to do so.</p>
+</blockquote>
+</div>
+<p data-block-id="j7rnzt">The UPDATE statement is very easy to use — some would say too easy. The basic format of an UPDATE statement is made up of three parts:</p>
+<ul>
+<li data-block-id="p1c2pd">The table to be updated</li>
+<li data-block-id="hzcan8">The column names and their new values</li>
+<li data-block-id="dvotea">The filter condition that determines which rows should be updated</li>
+</ul>
+<p data-block-id="1rnq7d">Let's take a look at a simple example. Recall the artist Elena Voss (artist_id 501) that you inserted in the previous lesson — her middle name was left as NULL because it wasn't on file at the time. It has since been discovered to be "Marie," so that record needs updating. The following statement performs this update:</p>
+<div class="sourceCode" id="cb1" data-block-id="p1sz8y"><pre class="sourceCode sql websql data-art"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">UPDATE</span> artist</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SET</span> middle_names <span class="op">=</span> <span class="st">'Marie'</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> artist_id <span class="op">=</span> <span class="dv">501</span>;</span></code></pre></div>
+<p data-block-id="s35tog">The UPDATE statement always begins with the name of the table being updated. In this example, it is the artist table. The SET command is then used to assign the new value to a column. As used here, the SET clause sets the middle_names column to the specified value:</p>
+<pre data-block-id="gyejix"><code>SET middle_names = 'Marie'</code></pre>
+<p data-block-id="yjdys5">The UPDATE statement finishes with a WHERE clause that tells the DBMS which row to update. Without a WHERE clause, the DBMS would update all the rows in the artist table with this new middle name — definitely not the desired outcome.</p>
+<p data-block-id="pe19pf">Updating multiple columns requires a slightly different syntax:</p>
+<div class="sourceCode" id="cb3" data-block-id="8xkrf2"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">UPDATE</span> artist</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SET</span> style <span class="op">=</span> <span class="st">'Abstract Expressionist'</span>, birth <span class="op">=</span> <span class="dv">1961</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> artist_id <span class="op">=</span> <span class="dv">501</span>;</span></code></pre></div>
+<p data-block-id="vsmh6w">When you are updating multiple columns, you use only a single SET command, and each column = value pair is separated by a comma. (No comma is specified after the last column.) In this example, further research into Elena Voss's career refined her style classification and corrected her birth year, so columns style and birth will both be updated for artist 501.</p>
+<div class="tip" data-block-id="bne4tt">
+<blockquote>
+<p><strong>Using Subqueries in an UPDATE Statement.</strong> Subqueries may be used in UPDATE statements, enabling you to update columns with data retrieved with a SELECT statement. Refer to the lesson on working with subqueries for more information on subqueries and their uses.</p>
+</blockquote>
+</div>
+<div class="tip" data-block-id="niu6gu">
+<blockquote>
+<p><strong>The FROM Keyword.</strong> Some SQL implementations support a FROM clause in the UPDATE statement that can be used to update the rows in one table with data from another table. Refer to your DBMS documentation to see if it supports this feature.</p>
+</blockquote>
+</div>
+<p data-block-id="y989oj">To delete a column's value, you can set it to NULL (assuming the table is defined to allow NULL values). Suppose the style reclassification for Elena Voss turns out to be inconclusive, and you'd rather leave the style unrecorded than guess. You can do this as follows:</p>
+<div class="sourceCode" id="cb4" data-block-id="2szz2r"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">UPDATE</span> artist</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SET</span> style <span class="op">=</span> <span class="kw">NULL</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> artist_id <span class="op">=</span> <span class="dv">501</span>;</span></code></pre></div>
+<p data-block-id="3dlm6i">Here the NULL keyword is used to save no value to the style column. That is very different from saving an empty string. An empty string (specified as <code>''</code>) is a value, whereas NULL means that there is no value at all.</p>
+<h2 data-number="20.2" id="deleting-data" data-block-id="am60ul"><span class="header-section-number">20.2</span> Deleting Data</h2>
+<p data-block-id="6dzs0j">To delete (remove) data from a table, you use the DELETE statement. DELETE can be used in two ways:</p>
+<ul>
+<li data-block-id="nrnw1r">To delete specific rows from a table</li>
+<li data-block-id="jfw6o0">To delete all rows from a table</li>
+</ul>
+<p data-block-id="puzyop">Now let's take a look at each of these.</p>
+<div class="caution" data-block-id="qlbfxx">
+<blockquote>
+<p><strong>Don't Omit the WHERE Clause.</strong> Special care must be exercised when using DELETE because it is all too easy to mistakenly delete every row from your table. Please read this entire section on DELETE before using this statement.</p>
+</blockquote>
+</div>
+<div class="tip" data-block-id="qbt6wb">
+<blockquote>
+<p><strong>DELETE and Security.</strong> Use of the DELETE statement might require special security privileges in client/server DBMSs. Before you attempt to use DELETE, make sure you have adequate security privileges to do so.</p>
+</blockquote>
+</div>
+<p data-block-id="f3atju">UPDATE is very easy to use, as you just saw. The good (and bad) news is that DELETE is even easier to use.</p>
+<p data-block-id="dsqzlf">The following statement deletes a single row from the artist table (the row for Elena Voss, which you added in the previous lesson):</p>
+<div class="sourceCode" id="cb5" data-block-id="4o4k22"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">DELETE</span> <span class="kw">FROM</span> artist</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> artist_id <span class="op">=</span> <span class="dv">501</span>;</span></code></pre></div>
+<p data-block-id="qsyecu">This statement should be self-explanatory. DELETE FROM requires that you specify the name of the table from which the data is to be deleted. The WHERE clause filters which rows are to be deleted. In this example, only artist 501 will be deleted. If the WHERE clause were omitted, this statement would have deleted every artist in the table!</p>
+<div class="tip" data-block-id="nha0wm">
+<blockquote>
+<p><strong>Foreign Keys Are Your Friend.</strong> Joins were introduced in the lesson on joining tables, and as you learned then, to join two tables, you simply need common fields in both of those tables. But you can also have the DBMS enforce the relationship by using foreign keys. (These can be defined when you create your tables, as described in the lesson on designing database tables.) When foreign keys are present, the DBMS uses them to enforce referential integrity. For example, if you tried to insert a new work into the work table, the DBMS would not allow you to insert it with an unknown artist ID because the artist_id column is connected to the artist table as a foreign key. So what does this have to do with DELETE? Well, a nice side effect of using foreign keys to ensure referential integrity is that the DBMS usually prevents the deletion of rows that are needed for a relationship. For example, if you tried to delete an artist from artist who still had works recorded in work, that DELETE statement would throw an error and would be aborted. That's another reason to always define your foreign keys.</p>
+</blockquote>
+</div>
+<div class="tip" data-block-id="9x9di3">
+<blockquote>
+<p><strong>The FROM Keyword.</strong> In some SQL implementations, the FROM keyword following DELETE is optional. However, it is good practice to always provide this keyword, even if it is not needed. Doing this will ensure that your SQL code is portable between DBMSs.</p>
+</blockquote>
+</div>
+<p data-block-id="g9cnh1">DELETE takes no column names or wildcard characters. DELETE deletes entire rows, not columns. To delete specific columns, you use an UPDATE statement.</p>
+<div class="note" data-block-id="wmrgij">
+<blockquote>
+<p><strong>Table Contents, Not Tables.</strong> The DELETE statement deletes rows from tables, even all rows from tables. But DELETE never deletes the table itself.</p>
+</blockquote>
+</div>
+<div class="tip" data-block-id="q0sh4i">
+<blockquote>
+<p><strong>Faster Deletes.</strong> If you really do want to delete all rows from a table, don't use DELETE. Instead, use the TRUNCATE TABLE statement, which accomplishes the same thing but does it much quicker (because data changes are not logged).</p>
+</blockquote>
+</div>
+<h2 data-number="20.3" id="guidelines-for-updating-and-deleting-data" data-block-id="mxgqhg"><span class="header-section-number">20.3</span> Guidelines for Updating and Deleting Data</h2>
+<p data-block-id="tuc2f1">The UPDATE and DELETE statements used in the previous section all have WHERE clauses, and there is a very good reason for this. If you omit the WHERE clause, the UPDATE or DELETE will be applied to every row in the table. In other words, if you execute an UPDATE without a WHERE clause, every row in the table will be updated with the new values. Similarly, if you execute DELETE without a WHERE clause, all the contents of the table will be deleted.</p>
+<p data-block-id="7k3k5j">Here are some important guidelines that many SQL programmers follow:</p>
+<ul>
+<li data-block-id="7r96ov">Never execute an UPDATE or a DELETE without a WHERE clause unless you really do intend to update and delete every row.</li>
+<li data-block-id="raohw2">Make sure every table has a primary key (refer to the lesson on designing database tables if you have forgotten what this is), and use it as the WHERE clause whenever possible. (You may specify individual primary keys, multiple values, or value ranges.)</li>
+<li data-block-id="40jb8z">Before you use a WHERE clause with an UPDATE or a DELETE, first test it with a SELECT to make sure it is filtering the right records; it is far too easy to write incorrect WHERE clauses.</li>
+<li data-block-id="hqxska">Use database-enforced referential integrity (refer to the lesson on joining tables for this one too) so that the DBMS will not allow the deletion of rows that have data in other tables related to them.</li>
+<li data-block-id="rkid15">Some DBMSs allow database administrators to impose restrictions that prevent the execution of UPDATE or DELETE without a WHERE clause. If your DBMS supports this feature, consider using it.</li>
+</ul>
+<p data-block-id="icu2cv">The bottom line is that SQL has no Undo button. Be very careful using UPDATE and DELETE, or you'll find yourself updating and deleting the wrong data.</p>
+<h2 data-number="20.4" id="summary" data-block-id="g03cdi"><span class="header-section-number">20.4</span> Summary</h2>
+<p data-block-id="kqljo7">In this lesson, you learned how to use the UPDATE and DELETE statements to manipulate the data in your tables. You learned the syntax for each of these statements, as well as the inherent dangers they expose. You also learned why WHERE clauses are so important in UPDATE and DELETE statements, and you were given guidelines that should be followed to help ensure that data does not get damaged inadvertently.</p>
+</div>
+</div>
+</body>
+</html>

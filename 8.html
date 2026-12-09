@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>SQL and Database Management</title>
+<!-- external libraries -->
+<script src="https://unpkg.com/turndown/dist/turndown.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/vanjs-org/van/public/van-1.6.1.nomodule.min.js" type="text/javascript"></script>
+<!-- font links -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet"/>
+<!-- button icon -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/>
+<link rel="stylesheet" href="https://availabooks.org/dev/css.css"/>
+<script src="https://availabooks.org/dev/reader-store.js" defer></script>
+<script src="https://availabooks.org/dev/synced-storage.js" defer></script>
+<script src="https://availabooks.org/dev/notes-store.js" defer></script>
+<script src="https://availabooks.org/dev/save-status.js" defer></script>
+<script src="https://availabooks.org/dev/page-volume.js" defer></script>
+<script src="https://availabooks.org/dev/system.js" defer></script>
+<script src="https://availabooks.org/dev/websql.js" defer></script>
+<script src="https://availabooks.org/dev/feedback.js" defer></script>
+<script src="https://availabooks.org/dev/annotations-anchor.js" defer></script>
+<script src="https://availabooks.org/dev/annotations.js" defer></script>
+<script type="text/javascript">
+	// `|| location.origin` matters even though https://availabooks.org is
+	// usually "" (root-relative, see the <head> comment above): several
+	// frozen tools/system-files modules (assessment.js, sql.js) branch on
+	// `window.SYSTEM_FILES_BASE` being *truthy* to decide "are we
+	// Cloudflare-hosted at all" before building their own lazy-load URLs —
+	// an empty string would read as false and misroute them into decommissioned
+	// Blogger-JSONP code. This keeps the static tags above root-relative
+	// (fast, no extra hop) while still giving those modules a real,
+	// always-truthy origin to build their own dev-relative
+	// URLs from.
+	const SYSTEM_FILES_BASE = "https://availabooks.org" || location.origin
+	const SYSTEM_VERSION = "dev"
+	// Mirrored onto window so other system modules (sql.js, assessment.js,
+	// etc.) can still build SYSTEM_FILES_BASE/SYSTEM_VERSION-relative URLs
+	// for scripts they only decide to lazily load once the page is already
+	// running (e.g. sql-grader.js).
+	window.SYSTEM_FILES_BASE = SYSTEM_FILES_BASE
+	window.SYSTEM_VERSION = SYSTEM_VERSION
+
+    function loadCrossOrigin(src){
+        const script = document.createElement("script");
+        script.src = src
+        document.head.appendChild(script);
+    }
+
+    // Still needed: other frozen system modules (sql.js, websql.js,
+    // assessment.js) make their own independent Blogger JSONP calls with
+    // &callback=loadCode — this isn't dead code just because our own
+    // system.js/css.css loading stopped using it.
+    function loadCode(x){
+      injectJs(x.feed.entry[0].content.$t)
+    }
+
+    function injectJs(code){
+      const s = document.createElement(`script`)
+      s.replaceChildren(code)
+      document.head.appendChild(s)
+    }
+
+    function loadBook() {
+      // Unlike Blogger, this page's own origin serves book.json as a plain
+      // static JSON asset (see staticSite.js's buildBookJson) — no feed
+      // shape to unwrap, just fetch and hand it to initialize(). Relative
+      // (not root-relative) so it still resolves correctly when served
+      // under a path prefix (e.g. availabooks.org/js/).
+      fetch('book.json')
+        .then((response) => response.json())
+        .then((bookInfo) => initialize(bookInfo));
+    }
+  </script>
+<meta name="availabooks-clip-base" content="audio/">
+</head>
+<body>
+<div id="msg-galley"></div>
+<div class="index-boxnbt">
+<header class="entry-header" style="display:flex;align-items:center;justify-content:space-between;">
+<button type="button" class="material-symbols-outlined menu-button open-menu-button" onclick="showMenu()" aria-label="Contents and tools" aria-controls="menu" aria-expanded="false">menu</button>
+<h1 class="post-title entry-title" itemprop="headline"><span id='title'>Using Wildcard Filtering</span></h1>
+<button type="button" class="material-symbols-outlined menu-button login-button" onclick="handleLogin()" title="Log in" aria-label="Log in" aria-expanded="false">person</button>
+</header>
+<div id="menu" role="dialog" aria-label="Contents and tools" hidden></div>
+<div class="post-body entry-content" data-pagefind-body><h1 data-pagefind-meta="title" data-block-id="fifa58">Chapter 8: Using Wildcard Filtering</h1><div class="learning" data-block-id="k2ruqa">
+<p>Learning Objectives</p>
+<div class="objectives">
+<ol type="1">
+<li>Create complex filters using wildcard characters and the keyword LIKE.</li>
+<li>Use the wildcard character <code>%</code> in place of multiple characters.</li>
+<li>Use the wildcard character <code>_</code> in place of a single character.</li>
+<li>Use SIMILAR TO with a bracket expression to match one of a set of characters.</li>
+</ol>
+</div>
+</div>
+<h2 data-number="8.1" id="using-the-like-operator" data-block-id="d2tyze"><span class="header-section-number">8.1</span> Using the LIKE Operator</h2>
+<p data-block-id="i7lk72">In each of the filtering examples you have examined in this resource, you compared values in a table to one or more known values. The expression <code>WHERE birth = 1861</code> compares the values in the birth column to the known value 1861 and returns those rows that meet this condition. Similarly, the statement <code>WHERE birth BETWEEN 1861 AND 1865</code> compares the values in the birth column to both 1861 and 1865 (known values) and returns those rows where the birth is greater than or equal to 1861 <em>and</em> less than or equal to 1865.</p>
+<p data-block-id="gz5l9j">There are times when the values you wish to compare are not completely known. When this happens you can use a wildcard to replace missing characters in a filter to create comparisons based on patterns rather than exact values. A pattern contains literal text and one or more wildcard characters that stand in the place of unknown characters.</p>
+<div class="term" data-block-id="shtczi">
+<blockquote>
+<p><strong>Wildcard</strong> — A special character used to replace one or more missing characters in a filter.</p>
+</blockquote>
+</div>
+<div class="term" data-block-id="khsdo4">
+<blockquote>
+<p><strong>Pattern</strong> — A filter value that contains literal text and one or more wildcard characters that stand in the place of unknown characters.</p>
+</blockquote>
+</div>
+<p data-block-id="y7mzdj">For example, you may want to list all of the artists whose style includes the word 'classic'. The word classic could appear anywhere in the style. You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement to list the artists and their style whose style includes the word &quot;classic&quot;." data-block-id="fdlkqv">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement to list the artists and their style whose style includes the word "classic".</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>Sure! Here's the SQL statement to list the artists and their style whose style includes the word "classic":</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, style</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> style <span class="kw">like</span> <span class="st">'%classic%'</span>;</span></code></pre></div>
+<p>This query selects the full_name and style columns from the artist table. The WHERE clause uses the LIKE operator to search for the word "classic" somewhere within the style column. The % symbol is a wildcard that represents any number of characters before or after the word "classic". This query will return the names of artists and their corresponding styles where the style includes the word "classic" in any position.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-23"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb2" data-block-id="5mfb9u"><pre class="sourceCode sql websql data-art"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, style</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> style <span class="kw">LIKE</span> <span class="st">'%classic%'</span>;</span></code></pre></div>
+<p data-block-id="1zza88">Notice the syntax of the WHERE clause. A wildcard filter uses the keyword LIKE to signal to the DBMS that a wildcard filter has been specified. It also contains a pattern to be used for comparison. The pattern in this filter contains two wildcard characters '%' and the literal text classic to return all artists with the word classic somewhere in the style.</p>
+<div class="note" data-block-id="uu71eq">
+<blockquote>
+<p><strong>Wildcards and Data Types.</strong> Wildcard filters can only be used with columns that have a text data type. They cannot be used with columns of any other data type.</p>
+</blockquote>
+</div>
+<p data-block-id="vdacw0">SQL supports more than one wildcard character. Each of them is discussed in the next three sections of this lesson.</p>
+<h2 data-number="8.2" id="the-percent-sign-wildcard" data-block-id="tom0xq"><span class="header-section-number">8.2</span> The Percent Sign (%) Wildcard</h2>
+<p data-block-id="bqmtte">The most commonly used wildcard character is the % sign. The % sign substitutes for any character or set of characters as you set a pattern for the text you'd like to see in the query results. In the previous example, you used the % sign both before and after the word "classic". This set a pattern for the text to be selected in the WHERE clause. The % character before the word classic means that any character or set of characters could appear before the word classic in the results. Likewise, the % after the word classic means that any character or set of characters could appear after the word classic. This means that the word classic would need to appear anywhere in the style for an artist to appear in the query result.</p>
+<div class="note" data-block-id="nneece">
+<blockquote>
+<p><strong>The % Wildcard.</strong> The % character substitutes for <em>any</em> character or set of characters including no characters at all. This means that the pattern <code>%classic%</code> in the last example would include those styles with the word classic as the first or last word of the style.</p>
+</blockquote>
+</div>
+<p data-block-id="o6eesh">It is helpful to examine a few more examples. Suppose you wish to list the artists whose style starts with the word "art". You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write an SQL statement to list the artists and their style whose style starts with the word &quot;art&quot;." data-block-id="y9o0gv">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write an SQL statement to list the artists and their style whose style starts with the word "art".</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>Certainly! Here's the SQL statement to list the artists and their style whose style starts with the word "art":</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, style</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> style <span class="kw">like</span> <span class="st">'art%'</span>;</span></code></pre></div>
+<p>This query selects the full_name and style columns from the artist table. The WHERE clause uses the LIKE operator to search for the word "art" at the beginning of the style column. The % symbol is a wildcard that represents any number of characters after the word "art". This query will return the names of artists and their corresponding styles where the style starts with the word "art".</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-24"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb4" data-block-id="fqm2gy"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, style</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> style <span class="kw">LIKE</span> <span class="st">'art%'</span>;</span></code></pre></div>
+<p data-block-id="rkk0ae">In this example, the pattern for the text to be selected is "art%". This means that the word "art" must be first in the style, but it can be followed by any character or set of characters. In this case, the style "Art Nouveau" is returned, because it starts with the word "art". Any style that starts with the word "art" would be selected.</p>
+<p data-block-id="o7gakp">Consider another example. Assume you wish to list the artists whose style ends with the word "art". You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write an SQL statement to list the artists and their style whose style ends with the word &quot;art&quot;." data-block-id="oguxvi">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write an SQL statement to list the artists and their style whose style ends with the word "art".</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>Sure! Here's the SQL statement to list the artists and their style whose style ends with the word "art":</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, style</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> style <span class="kw">like</span> <span class="st">'%art'</span>;</span></code></pre></div>
+<p>This query selects the full_name and style columns from the artist table. The WHERE clause uses the LIKE operator to search for the word "art" at the end of the style column. The % symbol is a wildcard that represents any number of characters before the word "art". This query will return the names of artists and their corresponding styles where the style ends with the word "art".</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-25"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb6" data-block-id="iz2oka"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, style</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> style <span class="kw">LIKE</span> <span class="st">'%art'</span>;</span></code></pre></div>
+<p data-block-id="d4nlkz">In this case, the pattern is "%art". This will return all artists whose style has the word "art" at the end with any character or set of characters before the word art. This includes the styles of Landscape Art and Modern Art.</p>
+<p data-block-id="p3tck6">In this next example assume you wish to list the artists whose style contains the word "art". You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write an SQL statement to list the artists and their style whose style contains the word &quot;art&quot;." data-block-id="iz7c1q">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write an SQL statement to list the artists and their style whose style contains the word "art".</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>Certainly! Here's the SQL statement to list the artists and their style whose style contains the word "art":</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, style</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> style <span class="kw">like</span> <span class="st">'%art%'</span>;</span></code></pre></div>
+<p>This query selects the full_name and style columns from the artist table. The WHERE clause uses the LIKE operator with % wildcard on both sides of the word "art". This allows the query to search for the word "art" anywhere within the style column. The query will return the names of artists and their corresponding styles where the style contains the word "art" in any position.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-26"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb8" data-block-id="q9kll5"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, style</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> style <span class="kw">LIKE</span> <span class="st">'%art%'</span>;</span></code></pre></div>
+<p data-block-id="smq6x0">This example uses a pattern you used before with the word classic. In this case, the pattern "%art%" will return artists whose style has the word art anywhere in the style.</p>
+<p data-block-id="caddte">Consider one final example. Assume you wish to list the artists whose style starts with the letter "a" and ends with the letter "t". You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write an SQL statement to list the artists and their style whose style starts with &quot;a&quot; and ends with &quot;t&quot;." data-block-id="c8vquw">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write an SQL statement to list the artists and their style whose style starts with "a" and ends with "t".</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>Sure! Here's the SQL statement to list the artists and their style whose style starts with 'a' and ends with 't':</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, style</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> style <span class="kw">like</span> <span class="st">'a%t'</span>;</span></code></pre></div>
+<p>This query selects the full_name and style columns from the artist table. The WHERE clause uses the LIKE operator with 'a' followed by % wildcard at the beginning, and 't' at the end. This allows the query to search for styles that start with 'a' and end with 't'. The query will return the names of artists and their corresponding styles that meet this condition.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-27"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb10" data-block-id="eeak9k"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, style</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> style <span class="kw">LIKE</span> <span class="st">'a%t'</span>;</span></code></pre></div>
+<p data-block-id="vw4av5">In this case, the pattern "a%t" retrieves the artists whose style starts with the letter "a" and ends with the letter "t". This includes American West and America West.</p>
+<div class="caution" data-block-id="p56sca">
+<blockquote>
+<p><strong>Wildcards and Unusual Situations.</strong> There are some interesting unusual cases to be aware of when using wildcard criteria.</p>
+<ul>
+<li>Not all DBMS behave the same when it comes to case sensitivity. A DBMS may match 'art%' with Art Nouveau. Another may require the pattern 'Art%' to match Art Nouveau.</li>
+<li>Some DBMS will pad the end of the values in a column with trailing spaces. For example, a column may be set to limit the values in the column to 25 characters. If this is the case the entry Modern Art (10 characters) would have 15 spaces at the end to fill the 25 characters allocated to entries in the column. As a consequence, the pattern '%art' would not return Modern Art. Most modern DBMS do not pad the end of values with trailing spaces.</li>
+<li>Finally, the NULL value does not behave as you might expect. Wildcard searches do not return rows with NULL values. Specifically the clause <code>WHERE style LIKE '%'</code> will not return artists with a null value for their style (note that it will return artists with any non-NULL style).</li>
+</ul>
+</blockquote>
+</div>
+<h2 data-number="8.3" id="the-underscore-_-wildcard" data-block-id="ty1a70"><span class="header-section-number">8.3</span> The Underscore (_) Wildcard</h2>
+<p data-block-id="ckautl">The % wildcard character is powerful and useful. The underscore (<code>_</code>) character is also useful, particularly when using a more prescriptive pattern. The underscore character is used to substitute for any single character. It is used in place of only one character (no more and no fewer).</p>
+<p data-block-id="d4urvk">Suppose you wish to list the artists whose last name is similar to "monet". In particular, you want to retrieve those artists whose last name starts with the letters "mo", has any third character, and ends with the letters "et". You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write an SQL statement to list the artists whose last name starts with the letters 'mo', has any third character, and ends with the letters 'et'." data-block-id="a45pmm">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write an SQL statement to list the artists whose last name starts with the letters 'mo', has any third character, and ends with the letters 'et'.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>To list the artists whose last name starts with the letters 'mo', has any third character, and ends with the letters 'et', you can use the following SQL statement:</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> last_name <span class="kw">like</span> <span class="st">'mo_et'</span>;</span></code></pre></div>
+<p>In this query, the SELECT clause selects the full_name column from the artist table. The WHERE clause uses the LIKE operator with 'mo_et' pattern to search for artists whose last name meets the specified conditions. The underscore _ is a wildcard that matches any single character, so 'mo_et' will match any last name that starts with 'mo', has any third character, and ends with 'et'. The query will return the names of artists whose last names satisfy this pattern.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-28"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb12" data-block-id="gbvv0t"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> last_name <span class="kw">LIKE</span> <span class="st">'mo_et'</span>;</span></code></pre></div>
+<p data-block-id="ybx7jd">Notice that the query returns two artists, Claude Monet and Henry Moret. The last name of each artist follows the same pattern. They both start with the letters 'mo', have any third character, and end with the letters 'et'.</p>
+<p data-block-id="ian4sg">You can also mix and match wildcard characters. Suppose you wish to list the artists whose last name has the letter 'n' as the third letter. You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write an SQL statement to list the artists whose last name contains the letter 'n' as the third letter." data-block-id="e6rps4">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write an SQL statement to list the artists whose last name contains the letter 'n' as the third letter.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>To list the artists whose last name contains the letter 'n' as the third letter, you can use the following SQL statement with the LIKE operator and underscore _ wildcard:</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name</span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> last_name <span class="kw">like</span> <span class="st">'__n%'</span>;</span></code></pre></div>
+<p>In this query, the SELECT clause selects the full_name column from the artist table. The WHERE clause uses the LIKE operator with '__n%' pattern to search for artists whose last name contains the letter 'n' as the third letter. The underscore _ is a wildcard that matches any single character, so '__n%' will match any last name with any two characters, followed by 'n' in the third position, and then any number of characters afterward. The query will return the names of artists whose last names satisfy this pattern.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-29"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb14" data-block-id="6omu6m"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> last_name <span class="kw">LIKE</span> <span class="st">'__n%'</span>;</span></code></pre></div>
+<p data-block-id="9207md">The pattern in this example uses both the "<em>" and "%" wildcards. The pattern starts with two "</em>" characters that allow the first two characters to be wildcards. The letter in the third position must be "n". The pattern then allows any character or set of characters after the third position. This pattern matches "Henri" and "Landseer". It would also match "Van Der Heist" and "Man".</p>
+<h2 data-number="8.4" id="matching-a-set-of-characters-with-similar-to" data-block-id="vy5jke"><span class="header-section-number">8.4</span> Matching a Set of Characters with SIMILAR TO</h2>
+<p data-block-id="71iz2h">Some DBMSs let you use square brackets — <code>[]</code> — directly inside a LIKE pattern to match a set of characters at a single position. PostgreSQL's LIKE does not support this: brackets in a LIKE pattern are treated as ordinary, literal characters, not as a wildcard. To get this behavior in PostgreSQL, you use a different operator: SIMILAR TO.</p>
+<div class="caution" data-block-id="hm1kak">
+<blockquote>
+<p><strong>LIKE Does Not Support Brackets in PostgreSQL.</strong> If you write <code>WHERE last_name LIKE '[ab]%'</code> in PostgreSQL, you are asking for last names that literally begin with the characters <code>[ab]</code> — not last names that begin with either "a" or "b". To match a set of characters at a position, use SIMILAR TO instead of LIKE.</p>
+</blockquote>
+</div>
+<p data-block-id="cdxvb1">SIMILAR TO combines pattern matching with SQL regular expression syntax, including bracket expressions. Suppose you want to list the artists whose last name starts with either the letter A or B. You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement to list the artists whose last name starts with the letter a or b using PostgreSQL's SIMILAR TO operator." data-block-id="5jgvpk">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement to list the artists whose last name starts with the letter a or b using PostgreSQL's SIMILAR TO operator.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>Sure! Since PostgreSQL's LIKE doesn't support bracket expressions, you can use SIMILAR TO instead, which does. Here's the SQL statement:</p>
+<div class="sourceCode" id="cb15"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name</span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> last_name SIMILAR <span class="kw">TO</span> <span class="st">'[ab]%'</span>;</span></code></pre></div>
+<p>In this query, the SELECT clause selects the full_name column from the artist table. The WHERE clause uses the SIMILAR TO operator with the pattern '[ab]%' to search for artists whose last name starts with either 'a' or 'b'. Just like in LIKE, the % symbol is a wildcard that represents any number of characters after the specified letter, but SIMILAR TO additionally understands the bracket expression [ab] as "either a or b." The query will return the names of artists whose last names start with either 'a' or 'b'.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-30"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb16" data-block-id="1jeej9"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name</span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> last_name SIMILAR <span class="kw">TO</span> <span class="st">'[ab]%'</span>;</span></code></pre></div>
+<p data-block-id="3aqd0o">The pattern in this example uses brackets to specify a set of characters (a or b) for the character in the first position of the last name. Any artist whose last name starts with a or b will be retrieved by the query. Notice that the % wildcard still works the same way inside a SIMILAR TO pattern as it does with LIKE.</p>
+<div class="tip" data-block-id="9ne0n0">
+<blockquote>
+<p><strong>SIMILAR TO Supports Full SQL Regular Expressions.</strong> Bracket expressions are just one small piece of what SIMILAR TO can do — it supports the full SQL standard regular expression syntax, including alternation with <code>|</code> (for example, <code>'(mo|va)_et'</code>) and repetition with <code>*</code> and <code>+</code>. If you find yourself wanting more powerful pattern matching than SIMILAR TO offers, PostgreSQL also supports POSIX regular expressions directly through the <code>~</code> operator (for example, <code>WHERE last_name ~ '^[AB]'</code>), which is even more flexible still.</p>
+</blockquote>
+</div>
+<div class="tip" data-block-id="xfl1zc">
+<blockquote>
+<p><strong>Using Wildcards.</strong> Queries that use wildcards or pattern matching in the criteria of the WHERE clause take longer to process than other queries. Keep these general principles in mind:</p>
+<ul>
+<li>Whenever possible, write queries without using wildcards, because they will process more quickly.</li>
+<li>Queries with a wildcard character at the beginning of the search pattern will take the longest to process.</li>
+<li>Carefully design the patterns you wish to use in your search criteria. It is easy to misplace a character and not retrieve the results you need.</li>
+</ul>
+</blockquote>
+</div>
+<h2 data-number="8.5" id="summary" data-block-id="exyw9t"><span class="header-section-number">8.5</span> Summary</h2>
+<p data-block-id="lam2am">This lesson described how to use wildcard characters in the WHERE clause to create sophisticated filtering conditions. When using wildcards with LIKE, you will use a combination of the wildcard characters "%" and "_". PostgreSQL's LIKE does not support bracket expressions the way some other DBMSs do, so matching a set of characters at a position requires the SIMILAR TO operator (or, for full regular expressions, the <code>~</code> operator) instead. Wildcard and pattern-matching searches are powerful and you will likely use them often in your query writing.</p>
+</div>
+</div>
+</body>
+</html>

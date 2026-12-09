@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>SQL and Database Management</title>
+<!-- external libraries -->
+<script src="https://unpkg.com/turndown/dist/turndown.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/vanjs-org/van/public/van-1.6.1.nomodule.min.js" type="text/javascript"></script>
+<!-- font links -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet"/>
+<!-- button icon -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/>
+<link rel="stylesheet" href="https://availabooks.org/dev/css.css"/>
+<script src="https://availabooks.org/dev/reader-store.js" defer></script>
+<script src="https://availabooks.org/dev/synced-storage.js" defer></script>
+<script src="https://availabooks.org/dev/notes-store.js" defer></script>
+<script src="https://availabooks.org/dev/save-status.js" defer></script>
+<script src="https://availabooks.org/dev/page-volume.js" defer></script>
+<script src="https://availabooks.org/dev/system.js" defer></script>
+<script src="https://availabooks.org/dev/websql.js" defer></script>
+<script src="https://availabooks.org/dev/feedback.js" defer></script>
+<script src="https://availabooks.org/dev/annotations-anchor.js" defer></script>
+<script src="https://availabooks.org/dev/annotations.js" defer></script>
+<script type="text/javascript">
+	// `|| location.origin` matters even though https://availabooks.org is
+	// usually "" (root-relative, see the <head> comment above): several
+	// frozen tools/system-files modules (assessment.js, sql.js) branch on
+	// `window.SYSTEM_FILES_BASE` being *truthy* to decide "are we
+	// Cloudflare-hosted at all" before building their own lazy-load URLs —
+	// an empty string would read as false and misroute them into decommissioned
+	// Blogger-JSONP code. This keeps the static tags above root-relative
+	// (fast, no extra hop) while still giving those modules a real,
+	// always-truthy origin to build their own dev-relative
+	// URLs from.
+	const SYSTEM_FILES_BASE = "https://availabooks.org" || location.origin
+	const SYSTEM_VERSION = "dev"
+	// Mirrored onto window so other system modules (sql.js, assessment.js,
+	// etc.) can still build SYSTEM_FILES_BASE/SYSTEM_VERSION-relative URLs
+	// for scripts they only decide to lazily load once the page is already
+	// running (e.g. sql-grader.js).
+	window.SYSTEM_FILES_BASE = SYSTEM_FILES_BASE
+	window.SYSTEM_VERSION = SYSTEM_VERSION
+
+    function loadCrossOrigin(src){
+        const script = document.createElement("script");
+        script.src = src
+        document.head.appendChild(script);
+    }
+
+    // Still needed: other frozen system modules (sql.js, websql.js,
+    // assessment.js) make their own independent Blogger JSONP calls with
+    // &callback=loadCode — this isn't dead code just because our own
+    // system.js/css.css loading stopped using it.
+    function loadCode(x){
+      injectJs(x.feed.entry[0].content.$t)
+    }
+
+    function injectJs(code){
+      const s = document.createElement(`script`)
+      s.replaceChildren(code)
+      document.head.appendChild(s)
+    }
+
+    function loadBook() {
+      // Unlike Blogger, this page's own origin serves book.json as a plain
+      // static JSON asset (see staticSite.js's buildBookJson) — no feed
+      // shape to unwrap, just fetch and hand it to initialize(). Relative
+      // (not root-relative) so it still resolves correctly when served
+      // under a path prefix (e.g. availabooks.org/js/).
+      fetch('book.json')
+        .then((response) => response.json())
+        .then((bookInfo) => initialize(bookInfo));
+    }
+  </script>
+<meta name="availabooks-clip-base" content="audio/">
+</head>
+<body>
+<div id="msg-galley"></div>
+<div class="index-boxnbt">
+<header class="entry-header" style="display:flex;align-items:center;justify-content:space-between;">
+<button type="button" class="material-symbols-outlined menu-button open-menu-button" onclick="showMenu()" aria-label="Contents and tools" aria-controls="menu" aria-expanded="false">menu</button>
+<h1 class="post-title entry-title" itemprop="headline"><span id='title'>Using Cursors</span></h1>
+<button type="button" class="material-symbols-outlined menu-button login-button" onclick="handleLogin()" title="Log in" aria-label="Log in" aria-expanded="false">person</button>
+</header>
+<div id="menu" role="dialog" aria-label="Contents and tools" hidden></div>
+<div class="post-body entry-content" data-pagefind-body><h1 data-pagefind-meta="title" data-block-id="qfbetj">Chapter 25: Using Cursors</h1><div class="learning" data-block-id="9ai1mh">
+<p>Learning Objectives</p>
+<div class="objectives">
+<ol type="1">
+<li>Describe what a cursor is and why it's used.</li>
+<li>Describe the declare-open-fetch-close lifecycle of a cursor.</li>
+<li>Declare and open a cursor in PostgreSQL, using both plain SQL and PL/pgSQL.</li>
+<li>Use FETCH within a loop to step through a cursor's result set, checking FOUND to detect the end of the data.</li>
+<li>Close a cursor when you are finished with it.</li>
+</ol>
+</div>
+</div>
+<p data-block-id="fl6ztp">SQL retrieval operations work with sets of rows known as result sets. The rows returned are all the rows that match a SQL statement — zero or more of them. When you use simple SELECT statements, there is no way to get the first row, the next row, or the previous 10 rows. This is an integral part of how a relational DBMS works.</p>
+<div class="term" data-block-id="8mjh94">
+<blockquote>
+<p><strong>Result Set</strong> — The results retrieved by a SQL query.</p>
+</blockquote>
+</div>
+<p data-block-id="fv3irj">Sometimes you need to step through rows forward or backward and one or more at a time. This is what cursors are used for. A cursor is a database query stored on the DBMS server — not a SELECT statement, but the result set retrieved by that statement. Once the cursor is stored, applications can scroll or browse up and down through the data as needed.</p>
+<p data-block-id="s9gmi1">Different DBMSs support different cursor options and features. Some of the more common ones are:</p>
+<ul>
+<li data-block-id="kw7sd6">The capability to flag a cursor as read-only so that data can be read but not updated or deleted</li>
+<li data-block-id="pgkqn7">The capability to control the directional operations that can be performed (forward, backward, first, last, absolute position, relative position, and so on)</li>
+<li data-block-id="jrsz16">The capability to flag some columns as editable and others as not editable</li>
+<li data-block-id="436p0c">Scope specification so as to be able to make the cursor accessible to the specific request that created it (a function or procedure, for example) or to all requests</li>
+<li data-block-id="owd2u1">Instructing the DBMS to make a copy of the retrieved data (as opposed to pointing to the live data in the table) so that data does not change between the time the cursor is opened and the time it is accessed</li>
+</ul>
+<p data-block-id="txlayb">PostgreSQL supports most of these: cursors can be marked SCROLL (to allow backward movement and jumping to arbitrary positions) or NO SCROLL (forward-only), and can be declared WITH HOLD so that they remain open beyond the transaction that created them.</p>
+<p data-block-id="kmha12">Cursors are used primarily by interactive applications in which users need to scroll up and down through screens of data, browsing or making changes.</p>
+<h2 data-number="25.1" id="working-with-cursors" data-block-id="83cni1"><span class="header-section-number">25.1</span> Working with Cursors</h2>
+<p data-block-id="3r5z9w">Using cursors involves several distinct steps:</p>
+<ul>
+<li data-block-id="s5evd5">Before a cursor can be used, it must be declared (defined). This process does not actually retrieve any data; it merely defines the SELECT statement to be used and any cursor options.</li>
+<li data-block-id="f05nwm">Once it is declared, the cursor must be opened for use. This process actually retrieves the data using the previously defined SELECT statement.</li>
+<li data-block-id="76fvbs">With the cursor populated with data, individual rows can be fetched (retrieved) as needed.</li>
+<li data-block-id="1n86cl">When it is done, the cursor must be closed.</li>
+</ul>
+<p data-block-id="78z6d6">Once a cursor is declared, it may be opened and closed as often as needed. Once it is open, fetch operations can be performed as often as needed.</p>
+<div class="caution" data-block-id="wb0nyv">
+<blockquote>
+<p><strong>Cursors Live Inside Transactions.</strong> In PostgreSQL, a cursor only exists within a transaction (unless it was declared WITH HOLD). This means the entire declare-open-fetch-close sequence for a plain SQL cursor must happen inside a BEGIN...COMMIT block, as described in the previous lesson on transaction processing.</p>
+</blockquote>
+</div>
+<h2 data-number="25.2" id="creating-cursors" data-block-id="ogcfib"><span class="header-section-number">25.2</span> Creating Cursors</h2>
+<p data-block-id="opujku">To demonstrate cursors, we'll create one that retrieves all museums without a website on file, as part of an application enabling an operator to fill in the missing websites one at a time.</p>
+<p data-block-id="yvv5wr">PostgreSQL actually supports two related but distinct forms of cursor. The first is a plain SQL cursor, declared and used directly in a transaction:</p>
+<div class="sourceCode" id="cb1" data-block-id="28nsxs"><pre class="sourceCode sql websql data-art"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="cf">BEGIN</span>;</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">DECLARE</span> museum_cursor <span class="kw">CURSOR</span> <span class="cf">FOR</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">SELECT</span> <span class="op">*</span> <span class="kw">FROM</span> museum <span class="kw">WHERE</span> url <span class="kw">IS</span> <span class="kw">NULL</span>;</span></code></pre></div>
+<p data-block-id="s27oqd">Notice that, at this top level, DECLARE both defines and opens the cursor in a single step — there is no separate OPEN statement here. The cursor is now ready to be fetched from.</p>
+<p data-block-id="d58pmb">The second form is used inside PL/pgSQL — the procedural language you used in the lesson on stored procedures — such as within a function, a procedure, or a one-off anonymous code block. There, DECLARE only defines the cursor; it must still be opened explicitly with OPEN, matching the full declare-open-fetch-close lifecycle described above. The rest of this lesson focuses on this PL/pgSQL form, since it demonstrates every step of that lifecycle.</p>
+<h2 data-number="25.3" id="using-cursors" data-block-id="n3hhpg"><span class="header-section-number">25.3</span> Using Cursors</h2>
+<p data-block-id="58wjp6">The following anonymous PL/pgSQL block declares the same cursor, opens it, fetches a single row from it, and closes it again:</p>
+<div class="sourceCode" id="cb2" data-block-id="owtjbn"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>DO $$</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">DECLARE</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    museum_cursor <span class="kw">CURSOR</span> <span class="cf">FOR</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>        <span class="kw">SELECT</span> <span class="op">*</span> <span class="kw">FROM</span> museum <span class="kw">WHERE</span> url <span class="kw">IS</span> <span class="kw">NULL</span>;</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    museum_record museum<span class="dt">%ROWTYPE</span>;</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="cf">BEGIN</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    <span class="kw">OPEN</span> museum_cursor;</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    FETCH museum_cursor <span class="kw">INTO</span> museum_record;</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    <span class="kw">CLOSE</span> museum_cursor;</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="cf">END</span> $$;</span></code></pre></div>
+<p data-block-id="8rwvce">In this example, museum_cursor is declared in the DECLARE section along with a variable, museum_record, typed as <code>museum%ROWTYPE</code> (a row with the same shape as a row of the museum table). The BEGIN...END block then opens the cursor, uses FETCH to retrieve the current row (it starts at the first row automatically) into museum_record, and closes the cursor. Nothing is done with the retrieved data.</p>
+<p data-block-id="pjlbf4">In the next example, the retrieved data is looped through from the first row to the last:</p>
+<div class="sourceCode" id="cb3" data-block-id="c595fw"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>DO $$</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">DECLARE</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    museum_cursor <span class="kw">CURSOR</span> <span class="cf">FOR</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>        <span class="kw">SELECT</span> <span class="op">*</span> <span class="kw">FROM</span> museum <span class="kw">WHERE</span> url <span class="kw">IS</span> <span class="kw">NULL</span>;</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    museum_record museum<span class="dt">%ROWTYPE</span>;</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="cf">BEGIN</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    <span class="kw">OPEN</span> museum_cursor;</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">LOOP</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>        FETCH museum_cursor <span class="kw">INTO</span> museum_record;</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>        EXIT <span class="cf">WHEN</span> <span class="kw">NOT</span> FOUND;</span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>        <span class="co">-- process museum_record here</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">END</span> <span class="cf">LOOP</span>;</span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>    <span class="kw">CLOSE</span> museum_cursor;</span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a><span class="cf">END</span> $$;</span></code></pre></div>
+<p data-block-id="cnxplf">Like the previous example, this example uses FETCH to retrieve the current row into museum_record. Unlike the previous example, the FETCH here is within a LOOP so that it is repeated over and over. PostgreSQL automatically sets a special boolean, FOUND, after every FETCH — true if a row was retrieved, false if there were no more rows left. The line <code>EXIT WHEN NOT FOUND;</code> uses this to terminate the loop (exiting it) once the cursor is exhausted. This example also does no actual processing; in real-world code you'd replace the <code>-- process museum_record here</code> comment with your own logic — for example, code that prompts an operator for a website and issues an UPDATE for that row.</p>
+<div class="tip" data-block-id="pyoole">
+<blockquote>
+<p><strong>FETCH Directions.</strong> The examples above always fetch the next row. PostgreSQL's FETCH also supports FIRST, LAST, ABSOLUTE count, RELATIVE count, FORWARD count, and BACKWARD count, letting you move through a cursor's result set in more than one direction — provided the cursor was declared SCROLL rather than the default NO SCROLL.</p>
+</blockquote>
+</div>
+<h2 data-number="25.4" id="closing-cursors" data-block-id="fhqtky"><span class="header-section-number">25.4</span> Closing Cursors</h2>
+<p data-block-id="6t8c2g">As already mentioned and seen in the previous examples, cursors need to be closed after they have been used:</p>
+<div class="sourceCode" id="cb4" data-block-id="bqvtbx"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CLOSE</span> museum_cursor;</span></code></pre></div>
+<p data-block-id="1vunjh">The CLOSE statement is used to close cursors; once a cursor is closed, it cannot be reused without being opened again (for a plain SQL cursor, that means running DECLARE again; for a PL/pgSQL cursor, an OPEN statement is sufficient). Unlike some other DBMSs, PostgreSQL does not require a separate step to deallocate the resources used by a cursor — closing it (or simply letting the enclosing transaction end) is enough.</p>
+<h2 data-number="25.5" id="summary" data-block-id="9gfq9x"><span class="header-section-number">25.5</span> Summary</h2>
+<p data-block-id="wjo6db">In this lesson, you were introduced to cursors, what they are, and why they are used. You saw that PostgreSQL supports both a simple, auto-opening form of cursor for use directly inside a transaction, and a more explicit declare-open-fetch-close form for use inside PL/pgSQL functions, procedures, and anonymous code blocks. Refer to the PostgreSQL documentation for more details.</p>
+</div>
+</div>
+</body>
+</html>

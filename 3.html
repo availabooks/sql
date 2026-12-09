@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>SQL and Database Management</title>
+<!-- external libraries -->
+<script src="https://unpkg.com/turndown/dist/turndown.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/vanjs-org/van/public/van-1.6.1.nomodule.min.js" type="text/javascript"></script>
+<!-- font links -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet"/>
+<!-- button icon -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/>
+<link rel="stylesheet" href="https://availabooks.org/dev/css.css"/>
+<script src="https://availabooks.org/dev/reader-store.js" defer></script>
+<script src="https://availabooks.org/dev/synced-storage.js" defer></script>
+<script src="https://availabooks.org/dev/notes-store.js" defer></script>
+<script src="https://availabooks.org/dev/save-status.js" defer></script>
+<script src="https://availabooks.org/dev/page-volume.js" defer></script>
+<script src="https://availabooks.org/dev/system.js" defer></script>
+<script src="https://availabooks.org/dev/websql.js" defer></script>
+<script src="https://availabooks.org/dev/feedback.js" defer></script>
+<script src="https://availabooks.org/dev/annotations-anchor.js" defer></script>
+<script src="https://availabooks.org/dev/annotations.js" defer></script>
+<script type="text/javascript">
+	// `|| location.origin` matters even though https://availabooks.org is
+	// usually "" (root-relative, see the <head> comment above): several
+	// frozen tools/system-files modules (assessment.js, sql.js) branch on
+	// `window.SYSTEM_FILES_BASE` being *truthy* to decide "are we
+	// Cloudflare-hosted at all" before building their own lazy-load URLs —
+	// an empty string would read as false and misroute them into decommissioned
+	// Blogger-JSONP code. This keeps the static tags above root-relative
+	// (fast, no extra hop) while still giving those modules a real,
+	// always-truthy origin to build their own dev-relative
+	// URLs from.
+	const SYSTEM_FILES_BASE = "https://availabooks.org" || location.origin
+	const SYSTEM_VERSION = "dev"
+	// Mirrored onto window so other system modules (sql.js, assessment.js,
+	// etc.) can still build SYSTEM_FILES_BASE/SYSTEM_VERSION-relative URLs
+	// for scripts they only decide to lazily load once the page is already
+	// running (e.g. sql-grader.js).
+	window.SYSTEM_FILES_BASE = SYSTEM_FILES_BASE
+	window.SYSTEM_VERSION = SYSTEM_VERSION
+
+    function loadCrossOrigin(src){
+        const script = document.createElement("script");
+        script.src = src
+        document.head.appendChild(script);
+    }
+
+    // Still needed: other frozen system modules (sql.js, websql.js,
+    // assessment.js) make their own independent Blogger JSONP calls with
+    // &callback=loadCode — this isn't dead code just because our own
+    // system.js/css.css loading stopped using it.
+    function loadCode(x){
+      injectJs(x.feed.entry[0].content.$t)
+    }
+
+    function injectJs(code){
+      const s = document.createElement(`script`)
+      s.replaceChildren(code)
+      document.head.appendChild(s)
+    }
+
+    function loadBook() {
+      // Unlike Blogger, this page's own origin serves book.json as a plain
+      // static JSON asset (see staticSite.js's buildBookJson) — no feed
+      // shape to unwrap, just fetch and hand it to initialize(). Relative
+      // (not root-relative) so it still resolves correctly when served
+      // under a path prefix (e.g. availabooks.org/js/).
+      fetch('book.json')
+        .then((response) => response.json())
+        .then((bookInfo) => initialize(bookInfo));
+    }
+  </script>
+<meta name="availabooks-clip-base" content="audio/">
+</head>
+<body>
+<div id="msg-galley"></div>
+<div class="index-boxnbt">
+<header class="entry-header" style="display:flex;align-items:center;justify-content:space-between;">
+<button type="button" class="material-symbols-outlined menu-button open-menu-button" onclick="showMenu()" aria-label="Contents and tools" aria-controls="menu" aria-expanded="false">menu</button>
+<h1 class="post-title entry-title" itemprop="headline"><span id='title'>Designing Database Tables</span></h1>
+<button type="button" class="material-symbols-outlined menu-button login-button" onclick="handleLogin()" title="Log in" aria-label="Log in" aria-expanded="false">person</button>
+</header>
+<div id="menu" role="dialog" aria-label="Contents and tools" hidden></div>
+<div class="post-body entry-content" data-pagefind-body><h1 data-pagefind-meta="title" data-block-id="uf3hwm">Chapter 3: Designing Database Tables</h1><div class="learning" data-block-id="27lcqn">
+<p>Learning Objectives</p>
+<div class="objectives">
+<ol type="1">
+<li>Describe the steps in designing database tables.</li>
+<li>Describe the business domain model of a proposed database.</li>
+<li>Understand how to create a database model.</li>
+<li>Understand basic syntax to build database tables and insert data into a table.</li>
+</ol>
+</div>
+</div>
+<h2 data-number="3.1" id="designing-database-tables" data-block-id="2xu78j"><span class="header-section-number">3.1</span> Designing Database Tables</h2>
+<p data-block-id="rfxu8m">In order to effectively interact with a database, you first need to know how the data in the database are organized. To understand the organization of data in a database, it is helpful to know the basic principles of database modeling and design. Because the focus of this book is not the nuances of database modeling and design, the design topics covered in this book provide just enough detail on database design to help you interact with databases.</p>
+<p data-block-id="ew9mwz">This lesson is a reflection of that. It is not a complete treatment of database design. It focuses on the design of individual database tables. A later lesson on joining tables describes how to model the relationships among database tables. A later lesson on database modeling and normalization covers the rules to consider to optimally design a database to reduce or eliminate errors in the data stored in a database.</p>
+<p data-block-id="wb5hy4">This lesson will describe two important ways to model data: the business model and the database model. Additionally, it will describe how to implement a database model into database tables and rows of data in those tables. Understanding these concepts will help you to write SQL statements to effectively retrieve and manipulate the data in a database.</p>
+<h2 data-number="3.2" id="the-business-model" data-block-id="a4ja2x"><span class="header-section-number">3.2</span> The Business Model</h2>
+<p data-block-id="2j2r74">Before describing what is meant by the business model of a database, it is important to describe what is meant by <em>business</em> and <em>model</em>. Business is meant in the most generic of ways. For the purposes of this discussion, the business is the organization or individual that has a data need. Business is an appropriate term, because it implies that the data will be put into action to complete a user or organizational task. When creating a business model, you must first understand the need for the database and the tasks that will be performed with the data.</p>
+<div class="term" data-block-id="0vlnov">
+<blockquote>
+<p><strong>Business</strong> — An organization or individual that has a data need.</p>
+</blockquote>
+</div>
+<p data-block-id="lstkdt">It is equally important to understand the second term, model. A model is a representation of something else, generally in a scaled or simplified form. In general, the more complex a model is, the better it approximates what it represents. Of course, increasing complexity comes at an increased cost. Because of this, care must be taken when creating a model that it be just complex enough to serve the purposes of the model.</p>
+<div class="term" data-block-id="s61ekg">
+<blockquote>
+<p><strong>Model</strong> — A representation of something else, generally in a scaled or simplified form.</p>
+</blockquote>
+</div>
+<p data-block-id="rum177">Two elements of a model are important to determining how complex a model should be. First, you should consider the relevance of various aspects of a model. Something is relevant if it is needed or helpful for completing the intended use of the model. For example, if you were building a model of a person, you could include any number of characteristics of people (hair color, blood type, height, weight, IQ, and more). If you are using the model to determine which people to admit to an MBA program, only a few characteristics will actually be relevant (such as grade point average and GMAT scores). If the model is used to recruit players for a university soccer team, other characteristics will be relevant. In general, only relevant characteristics should be included in a model.</p>
+<div class="term" data-block-id="80qyds">
+<blockquote>
+<p><strong>Relevance</strong> — A characteristic that is needed or helpful for completing the intended use of the model.</p>
+</blockquote>
+</div>
+<p data-block-id="7zau4w">Second, you should consider the granularity of the model. Granularity refers to the level of detail of the model. As with relevance, granularity is best understood in the context of the task to be performed by the model. If you are using a model to track the monthly sales of a company, you probably only need to see the monthly sales totals for the organization. On the other hand, if you are trying to determine which times of the day are most profitable for the company, you would need to track hourly sales totals (or even individual transactions). Hourly sales totals are more detailed (or more granular) than monthly totals.</p>
+<div class="term" data-block-id="6ylapw">
+<blockquote>
+<p><strong>Granularity</strong> — The level of detail of the model.</p>
+</blockquote>
+</div>
+<p data-block-id="6qjq3j">When constructing a business model of a database, you are concerned with understanding the business needs for the database and the tasks that the database will support. In constructing the model, you must determine what characteristics of the business and tasks are relevant. You must also determine the level of detail or granularity of the data to be stored. This is best done by talking to the people who will use the database to support their work.</p>
+<h3 data-number="3.2.1" id="building-a-database-diagram" data-block-id="5muqqr"><span class="header-section-number">3.2.1</span> Building a database diagram</h3>
+<p data-block-id="chb0a7">One important tool available to SQL programmers is a database diagram. This diagram depicts entities, attributes of entities, and the relationships among the entities. It is a graphical depiction of the data that are stored in the database and is helpful in writing queries of the database.</p>
+<p data-block-id="px0qr8">Simply put, an entity is a thing. In the context of a business model of a database, an entity is something that you want to store information about. An attribute is a characteristic of an entity. Finally, a relationship describes how entities are associated. A business model is often the starting point for a database diagram, because the business model describes the business entities to be represented in the database, the attributes of those entities, and the relationships among the business entities. An example database diagram is depicted below (see Figure 1).</p>
+<div class="term" data-block-id="53l7se">
+<blockquote>
+<p><strong>Entity</strong> — Something that you want to store information about.</p>
+</blockquote>
+</div>
+<div class="term" data-block-id="dhohot">
+<blockquote>
+<p><strong>Attribute</strong> — A characteristic of an entity.</p>
+</blockquote>
+</div>
+<div class="term" data-block-id="nduk74">
+<blockquote>
+<p><strong>Relationship</strong> — The associations among entities.</p>
+</blockquote>
+</div>
+<p><img src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhSaQHsExG3hTy8vXdN87TCJ9GSIqNHz5VJkrL--ub82t7OPbFuCZtVEbdV4s1rdlbNrQepRknIq6unO9FWctMOqwcHhPwVnX_GqjajEG31yXyqrI_QpI5wAbxNfpKfFayNscbZU2i-WrpEv3QPl-HnxpteFacHlxqM1EiYyKLwCb6ng3pQRsH7l5OiJwEp/w640-h258/DatabaseDiagramFormat.png"></p>
+<p data-block-id="9cqsdw"><em>Figure 1: Database Diagram Format</em></p>
+<p data-block-id="b0kvxq">Entities are represented by rectangles in a database model diagram. Each entity is named. The name of each entity appears at the top of the rectangle representing that entity. The attributes are also named. They appear within the rectangle that represents that entity under the name of the entity. The relationships are depicted as lines connecting the entities that are related.</p>
+<h3 data-number="3.2.2" id="the-database-diagram-of-the-museum-database" data-block-id="fbth3s"><span class="header-section-number">3.2.2</span> The Database Diagram of the Museum Database</h3>
+<p data-block-id="uz158j">The lessons in this resource will use a database that stores information about museums, the artwork exhibited in those museums, and the artists who created the works of art. A database diagram can be built to depict this database. This diagram would depict the aspects of museums, artists, and works of art that are relevant and at the correct level of granularity to support the tasks to be performed with the database.</p>
+<p data-block-id="a3a5sf">After meeting with the expected users of the database you have determined that the database needs to include:</p>
+<ul>
+<li data-block-id="txkahx">The name of the artists</li>
+<li data-block-id="6gegr6">The name of the museums</li>
+<li data-block-id="9576m8">The titles of the works of art</li>
+<li data-block-id="vfz40f">The preferred style of each artist</li>
+<li data-block-id="e94rf0">The style of the works of art</li>
+<li data-block-id="zt8y14">The location of the museums</li>
+<li data-block-id="5gdabb">The nationality of the artists</li>
+<li data-block-id="258wud">The phone number and website of the museums</li>
+<li data-block-id="eqrfgj">The birth and death years of the artists</li>
+</ul>
+<p data-block-id="tucv85">The first step in creating the business model of this data is to identify the themes in what the database needs to include. In this case, it appears that the database needs to include information about artists, works of art, and museums. Each of these themes will be a different entity in the model. Figure 2 shows the database diagram with these entities.</p>
+<p><img src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEiyjmoaTKSOGiIHPJXOuACrD7CV7QXDNzG0QaaPmcLln5qcQBe4oKUW9EOQR3era1_NxMW7O9UyLGtoU6L3HzUJpkrhmuO60eN9gp9TarreA8QsvEusnVOhA0z3Q2w8cB2AJGA1M9dc9T3-gpT2lFtw605YTmf_cW2fKjofkWYSoXgcItjybGjcNB000klv/w640-h148/DatabaseDiagramNoAttributes.png"></p>
+<p data-block-id="wm3ea7"><em>Figure 2: Simple Museum Database Diagram</em></p>
+<p data-block-id="e3rrzt">After determining the entities for the model, the next step involves determining the attributes for each entity. The list of data needs for the museum database can be used to determine the attributes of the artist, work, and museum entities. The attributes of each might include:</p>
+<p data-block-id="owkwr3">Artist attributes:</p>
+<ul>
+<li data-block-id="y8riu3">Name (the name of the artists)</li>
+<li data-block-id="l3sloa">Style (the preferred style of each artist)</li>
+<li data-block-id="rjdc40">Nationality (the nationality of the artists)</li>
+<li data-block-id="mk09fz">Birth and Death (the birth and death years of the artists)</li>
+</ul>
+<p data-block-id="n7z8dc">Work attributes:</p>
+<ul>
+<li data-block-id="dkz4mk">Name (the titles of the works of art)</li>
+<li data-block-id="s5og25">Style (the style of the works of art)</li>
+</ul>
+<p data-block-id="kbitd9">Museum attributes:</p>
+<ul>
+<li data-block-id="g8uza6">Name (the name of the museums)</li>
+<li data-block-id="a6pnbn">Location (the location of the museums)</li>
+<li data-block-id="wnjxr0">Contact Information (the phone number and website of the museums)</li>
+</ul>
+<p data-block-id="ejegza">For simplicity, you should create a descriptive name for each attribute, as in the previous lists, when you add it to the diagram. Figure 3 shows the database diagram with the attributes of each entity.</p>
+<p><img src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgzn_nXa6x35UA-9FiXAbuiZTnw0mT5Wjxh4I2TuTdhqYQlqR4iiWNdygpTsMZ6iUpClk4OA-UlyMo2NzAvgHD1cwJYp6eITqExpdR2AjnnAfxO7ko6f3uXnt68poqkzlqpjplNWl1IAmbzEeiBQP36-uCHJTP64cCYOkefRO0O1gKvw1v1RCzK-l_4FKas/w640-h154/DatabaseDiagramAttributes.png"></p>
+<p data-block-id="anumvz"><em>Figure 3: Museum Database Diagram with Attributes</em></p>
+<p data-block-id="0ci08u">The final step in the process involves modeling the relationships among the entities. Relationships are discussed in detail in a later lesson on joining tables. Notice that relationships are included in Figure 3. In this model, the artist and work entities are related. This makes sense. Artists are responsible for creating works. The work and museum entities are also related. Again this makes sense. Museums contain works of art.</p>
+<p data-block-id="2vd6a2">As you can see, the database diagram tells you a lot about the database. It shows the major themes (entities) in the data and the individual attributes of each entity. It also describes how the entities relate to each other. It can be developed further to contain enough technical detail to serve as the blueprint of a database.</p>
+<h2 data-number="3.3" id="the-database-model" data-block-id="hhf7es"><span class="header-section-number">3.3</span> The Database Model</h2>
+<p data-block-id="mkmahu">At this point in the modeling process, the business model is complete. It can be used as the basis for creating the database model. The business model provides a conceptual blueprint for the data, but it is not sufficient to be used as a blueprint for the database. To develop the model further to the point that it can be used as the blueprint of a database, you must first decide the type of database you want to use. There are a number of types of databases. These include relational, hierarchical, network, and other types of databases. The relational database model is used in this book. A complete discussion of the types of databases is not provided in these lessons.</p>
+<p data-block-id="23nf56">A relational database stores data in two-dimensional tables as described in the lesson on understanding SQL. A database diagram can be easily used as the basis for a relational database. Each of the entities in the business model will become the tables of the relational database, and the attributes become the columns of these tables. The requirements of a relational database are not completely filled with a business model. In particular, you must ensure that the columns represented in the model are atomic, that a primary key has been designated, and the domain of the columns are defined.</p>
+<h3 data-number="3.3.1" id="atomic-columns" data-block-id="rwfdal"><span class="header-section-number">3.3.1</span> Atomic Columns</h3>
+<p data-block-id="q7di5z">First, the columns in a relational database should be atomic. This means that they need to be decomposed to their smallest useful form. For example, the column location in the museum table is not atomic. It includes the street address, city, state, country, and postal code of each museum. Including all of this information in one column is problematic. The data is not consistent across the museums (for example, not all countries have states). It would also be difficult to sort or filter the data by an element of the data, like country.</p>
+<p data-block-id="pz0ysr">To fix this problem, location should be split into multiple columns that are each atomic. In this example, location should be split into columns for address, city, state, country, and postal code. Many of the attributes in the business model diagram of the museum database are not atomic. The attributes for each entity are listed below, and rated whether they are atomic or not. If they are not atomic, suggestions are made to make them atomic.</p>
+<div class="term" data-block-id="3ps7mf">
+<blockquote>
+<p><strong>Atomic</strong> — A value that is decomposed to its smallest useful form.</p>
+</blockquote>
+</div>
+<p data-block-id="owkwr3-2">Artist attributes:</p>
+<ul>
+<li data-block-id="z6lur7">Name: not atomic (split to first_name, last_name, and middle_name columns)</li>
+<li data-block-id="2xuh3a">Style: atomic</li>
+<li data-block-id="u5p880">Nationality: atomic</li>
+<li data-block-id="7wyrm7">Birth and Death: not atomic (split to birth and death columns)</li>
+</ul>
+<p data-block-id="n7z8dc-2">Work attributes:</p>
+<ul>
+<li data-block-id="w091db">Name: atomic (the title of a work is in the smallest useful form)</li>
+<li data-block-id="2xuh3a-2">Style: atomic</li>
+</ul>
+<p data-block-id="kbitd9-2">Museum attributes:</p>
+<ul>
+<li data-block-id="fiqfxo">Name: atomic</li>
+<li data-block-id="yb3zd2">Location: not atomic (split to address, city, state, country, and postal_code columns)</li>
+<li data-block-id="uvieke">Contact Information: not atomic (split to phone and website columns)</li>
+</ul>
+<p data-block-id="66qpq0">The database diagram should be updated to reflect these changes. Figure 4 shows the updated diagram.</p>
+<p><img src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEjBsc7u4eu5k3ULi-MOIJ3fbv91oncU8KDFHhWec8TTgxJLvgjYxGe9WLLIMYPMg9mt_h-OC36-j96yepUmgGKXKg8g8h9ooojs5fwanUhFiIEIXEcqY3bj7h9BRHpZfUj_v67iCQNKyeVqg8YgXrImTY76Wpg7tYkj9Yzyzj7skgZxMR5snKjlSQqc3mqz/w640-h240/DatabaseDiagramAtomicAttributes.png"></p>
+<p data-block-id="thtuyu"><em>Figure 4: Museum Database Diagram with Atomic Attributes</em></p>
+<h3 data-number="3.3.2" id="primary-keys" data-block-id="9zpo9g"><span class="header-section-number">3.3.2</span> Primary Keys</h3>
+<p data-block-id="jbdnt8">Each table in a relational database should also have a primary key. The primary key is a column that keeps each of the rows of the table unique. The values in the primary key column must be different for each row of the table, cannot be blank, and should not change. In some tables, one or more existing columns might meet these criteria and qualify as a candidate key. A candidate key is an existing column of a database table that could be the primary key (it is unique, does not contain blank values, and will not change). If a table has a candidate key, it could be designated as the primary key for the table.</p>
+<div class="term" data-block-id="cmkryr">
+<blockquote>
+<p><strong>Candidate Key</strong> — An existing column of a database table that could be the primary key.</p>
+</blockquote>
+</div>
+<p data-block-id="vyob3g">Often there is not an existing column on a table that is a candidate key. Examine the columns of the artist table in the museum database. None of the existing columns of the table are candidate keys, because none of them are unique. Take the first name of the artists. More than one artist could have the same first name. The first name column is not a good candidate to be the primary key. It is equally unlikely that any of the columns of the artist table will be unique.</p>
+<div class="note" data-block-id="8p7qb1">
+<blockquote>
+<p><strong>Choosing Primary Keys Carefully.</strong> This raises an important point. It may well be that all of the artists that are currently in the database have a different first name. This means that the first name could be used as the primary key now. However, additional artists might be added to the database in the future. If a new artist has the same first name as one of the existing artists, the values for first name would no longer be unique. Whenever possible it is best to design the database anticipating the implications of adding new data.</p>
+</blockquote>
+</div>
+<p data-block-id="zqvvzo">When a table does not have a candidate key, a surrogate key is created to be the primary key. A surrogate key is a column that is added to a table for the sole purpose of becoming the primary key. The values for a surrogate key don't describe a meaningful attribute of the entity. They just identify instances or rows for the table. A surrogate key, <code>artist_id</code>, could be added to the artist table to be the primary key. The values for <code>artist_id</code> would be numbers assigned to each row of the table to identify each artist.</p>
+<div class="term" data-block-id="th9qod">
+<blockquote>
+<p><strong>Surrogate Key</strong> — A column that is added to a table for the sole purpose of becoming the primary key. The values for a surrogate key don't describe a meaningful attribute of the entity.</p>
+</blockquote>
+</div>
+<p data-block-id="t0fzto">None of the three tables in the museum database have a candidate key. Identifiers (surrogate keys) should be added to each table to become the primary key. Figure 5 shows the database diagram with the primary keys added.</p>
+<p><img src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgd2t_ecxgQ0b9y5UmyHh1kF7XbK7ps_K1qzGua01qEeiU_4paleHoZzG0V57E6V8cDPOvRwXThs4hgY0tZy1K8EBc__v7LVukSKve1vggG_HvofsfOEIfXitLt3L5TfGuszVIdikDz1kRMp1441nfZBF8fnXYEhLWLE9SmHLXZyqqPjEXuHul0I5zQq2Tp/w640-h266/DatabaseDiagramPrimaryKeys.png"></p>
+<p data-block-id="nb0by9"><em>Figure 5: Museum Database Diagram with Primary Keys</em></p>
+<p data-block-id="q267jj">At this point, you can consider the database diagram to be nearly complete, because you will not add any new tables, columns, or relationships to the database until you examine the relationships among the tables in the database. You will not examine these relationships in detail until a later lesson on joining tables. At that time, foreign keys will be added to some of the tables to make it easier to link data in different tables together.</p>
+<h3 data-number="3.3.3" id="defining-column-domains" data-block-id="co5dh4"><span class="header-section-number">3.3.3</span> Defining Column Domains</h3>
+<p data-block-id="xirdy8">Although the database diagram is nearly complete, an important design element must still be completed before you are ready to create database tables and add data to those tables. The domain of each column in the tables in the database must be defined. The domain of a column is the set of acceptable values that can be stored in the database for that column.</p>
+<div class="term" data-block-id="wus7rp">
+<blockquote>
+<p><strong>Domain</strong> — The set of acceptable values that can be stored in a database column.</p>
+</blockquote>
+</div>
+<p data-block-id="x6phdh">One important aspect of domain is the datatype of the column. Datatype refers to the kind of data that can be stored in a column. Common data types are characters (text), numbers, as well as date and time. Depending on the type of database you use, there can be more than a dozen data types to choose from. When the datatype of a column is set, only values that fit that type can be stored in that column. This is helpful, because it prevents data that does not belong in a particular column from being stored in that column.</p>
+<p data-block-id="tjhxgy">Once the datatype is defined, additional constraints can be placed on the column to more completely define the data to be stored in the column. For example, the first_name column on the artist table would have a character datatype. You might further constrain the values in the column by adding a limit to the number of characters that can be stored in a single column.</p>
+<p data-block-id="jo5ywb">Columns that are defined with one of the number data types can be further constrained in a few ways. You can set it to store only whole numbers (integers), limit the number of decimal places in non-integer numbers, or prohibit the storage of certain ranges of values.</p>
+<p data-block-id="ca86qk">All columns can be constrained to prohibit the storage of blank values. A column can also be set to allow only unique values. A more complete discussion of data types and the constraints that can be added to database columns is presented in a later lesson on creating and manipulating tables. The domains for each column in the museum database are listed below:</p>
+<p data-block-id="owkwr3-3">Artist attributes:</p>
+<ul>
+<li data-block-id="y8cist">Artist_id: Integer</li>
+<li data-block-id="tog7s2">Full_name: Text data limited to 50 characters. May not be blank</li>
+<li data-block-id="0dbg68">First_name: Text data limited to 20 characters. May not be blank</li>
+<li data-block-id="tqpkc3">Last_name: Text data limited to 20 characters.</li>
+<li data-block-id="k0uxn2">Middle_names: Text data limited to 20 characters.</li>
+<li data-block-id="g52947">Style: Text data limited to 25 characters.</li>
+<li data-block-id="9tdujk">Nationality: Text data limited to 25 characters. May not be blank</li>
+<li data-block-id="ev15vo">Birth: Integer</li>
+<li data-block-id="pm9rfg">Death: Integer</li>
+</ul>
+<p data-block-id="n7z8dc-3">Work attributes:</p>
+<ul>
+<li data-block-id="b8fi7v">Work_id: Integer</li>
+<li data-block-id="e3f72g">Name: Text data limited to 50 characters. May not be blank</li>
+<li data-block-id="g52947-2">Style: Text data limited to 25 characters.</li>
+</ul>
+<p data-block-id="kbitd9-3">Museum attributes:</p>
+<ul>
+<li data-block-id="8wy2uc">Museum_id: Integer</li>
+<li data-block-id="e3f72g-2">Name: Text data limited to 50 characters. May not be blank</li>
+<li data-block-id="svvq5g">Address: Text data limited to 50 characters. May not be blank</li>
+<li data-block-id="yqigby">City: Text data limited to 25 characters. May not be blank</li>
+<li data-block-id="dj2riv">State: Text data limited to 25 characters.</li>
+<li data-block-id="08lfcs">Country: Text data limited to 25 characters.</li>
+<li data-block-id="iv0ufn">Postal_code: Text data limited to 10 characters.</li>
+<li data-block-id="jgbzm1">Phone: Text data limited to 12 characters.</li>
+<li data-block-id="c1rmss">URL: Text data limited to 50 characters.</li>
+</ul>
+<h3 data-number="3.3.4" id="documenting-the-database-design" data-block-id="e12ar8"><span class="header-section-number">3.3.4</span> Documenting the database design</h3>
+<p data-block-id="r52kw4">Adding the domain and constraint information for each column to the database diagram would make the diagram unnecessarily complex and more difficult to use for creating queries. A text-based modeling tool is used to document domain and constraint details (see below). This model begins with a list of the tables in the database. The columns for each table are listed in parentheses with the datatype and additional constraints for each. Primary and foreign keys are designated. The model for the museum database is listed below:</p>
+<pre data-block-id="9frcb3"><code>Artist(
+  Artist_id Integer Primary Key,
+  Full_name Text,
+  First_name Text,
+  Last_name Text,
+  Middle_names Text,
+  Style Text,
+  Nationality Text,
+  Birth Integer,
+  Death Integer
+)
+
+Work(
+  Work_id Integer Primary Key,
+  Name Text,
+  Style Text
+)
+
+Museum(
+  Museum_id Integer Primary Key,
+  Name Text,
+  Address Text,
+  City Text,
+  State Text,
+  Country Text,
+  Postal_code Text,
+  Phone Text,
+  URL Text
+)</code></pre>
+<p data-block-id="hel5tl">As mentioned above, foreign keys should also be designated. Recall that foreign keys are used to connect tables together. A later lesson on table relationships and cardinality discusses the relationships between tables. The text-based design for the museum database will be completed as part of that discussion.</p>
+<h2 data-number="3.4" id="building-database-tables" data-block-id="yg27f7"><span class="header-section-number">3.4</span> Building Database Tables</h2>
+<p data-block-id="4774ej">At this point, the model is detailed enough that it can be used to build the database tables and add some data to the tables. The format of the schema is very similar to the SQL statements used to create tables. The syntax for creating the Artist table is below.</p>
+<div class="sourceCode" id="cb2" data-block-id="vxxefq"><pre class="sourceCode sql websql data-art"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">TABLE</span> artist(</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  artist_id <span class="dt">INT</span> <span class="kw">PRIMARY</span> <span class="kw">KEY</span>,</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>  full_name <span class="dt">VARCHAR</span>(<span class="dv">50</span>),</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>  first_name <span class="dt">VARCHAR</span>(<span class="dv">20</span>),</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>  last_name <span class="dt">VARCHAR</span>(<span class="dv">20</span>),</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>  middle_names <span class="dt">VARCHAR</span>(<span class="dv">20</span>),</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>  style <span class="dt">VARCHAR</span>(<span class="dv">40</span>),</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>  nationality <span class="dt">VARCHAR</span>(<span class="dv">40</span>),</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>  birth <span class="dt">INT</span>,</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>  death <span class="dt">INT</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>);</span></code></pre></div>
+<p data-block-id="9zeyzq">The syntax for creating a table uses the keywords <code>CREATE</code> and <code>TABLE</code> and then the name of the table. After the table name, each column in the table is listed with its datatype and any constraints added to the columns. Keywords are used to define the datatypes and column constraints. Aside from the keywords, the SQL statement used to create a table is the same as the model. A detailed discussion of this syntax is presented in a later lesson on creating and manipulating tables.</p>
+<p data-block-id="vtvoky">The artist table is now ready for data. Suppose you want to add a row to the database for the artist Pierre-Auguste Renoir. The values for each attribute of Renoir are below:</p>
+<div class="table" data-block-id="d4b8oh">
+<table style="width:99%;">
+<colgroup>
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+</colgroup>
+<thead>
+<tr>
+<th>artist_id</th>
+<th>full_name</th>
+<th>first_name</th>
+<th>last_name</th>
+<th>middle_names</th>
+<th>style</th>
+<th>nationality</th>
+<th>birth</th>
+<th>death</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>500</td>
+<td>Pierre-Auguste Renoir</td>
+<td>Pierre</td>
+<td>Renoir</td>
+<td>Auguste</td>
+<td>Impressionist</td>
+<td>French</td>
+<td>1841</td>
+<td>1919</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p data-block-id="t0xeax">The SQL statement used to add the row for Renoir to the database is:</p>
+<div class="sourceCode" id="cb3" data-block-id="4u429d"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">INSERT</span> <span class="kw">INTO</span> artist (artist_id, full_name, first_name, last_name, middle_names, style, nationality, birth, death)</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">VALUES</span> (<span class="dv">500</span>, <span class="st">'Pierre-Auguste Renoir'</span>, <span class="st">'Pierre'</span>, <span class="st">'Renoir'</span>, <span class="st">'Auguste'</span>, <span class="st">'Impressionist'</span>, <span class="st">'French'</span>, <span class="dv">1841</span>, <span class="dv">1919</span>);</span></code></pre></div>
+<p data-block-id="psholo">Notice the keywords <code>INSERT</code> and <code>INTO</code> then the name of the table, artist. The columns you will add a value for are then listed in parentheses. Next the keyword <code>VALUES</code> is inserted. Finally, the values to be added to the table are listed in parentheses. Again, the SQL statements for inserting new rows into a database table will be discussed in a later lesson on creating and manipulating tables.</p>
+<h2 data-number="3.5" id="summary" data-block-id="qzbq06"><span class="header-section-number">3.5</span> Summary</h2>
+<p data-block-id="4kpghh">This lesson described the process used to model and design a database table. First a model of the business domain is developed. This model serves as the starting point for a database diagram. Once the business domain is understood, it is time to select the database platform to be used. With the database platform in mind, the business domain model is further developed into a database model that ensures the atomicity of column values and the designation of primary and foreign keys. Before the database can be built, the domain of the columns must be defined. The lesson concludes by presenting the SQL statements used to create a table and add a new row to the table.</p>
+</div>
+</div>
+</body>
+</html>

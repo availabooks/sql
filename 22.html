@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>SQL and Database Management</title>
+<!-- external libraries -->
+<script src="https://unpkg.com/turndown/dist/turndown.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/vanjs-org/van/public/van-1.6.1.nomodule.min.js" type="text/javascript"></script>
+<!-- font links -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet"/>
+<!-- button icon -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/>
+<link rel="stylesheet" href="https://availabooks.org/dev/css.css"/>
+<script src="https://availabooks.org/dev/reader-store.js" defer></script>
+<script src="https://availabooks.org/dev/synced-storage.js" defer></script>
+<script src="https://availabooks.org/dev/notes-store.js" defer></script>
+<script src="https://availabooks.org/dev/save-status.js" defer></script>
+<script src="https://availabooks.org/dev/page-volume.js" defer></script>
+<script src="https://availabooks.org/dev/system.js" defer></script>
+<script src="https://availabooks.org/dev/websql.js" defer></script>
+<script src="https://availabooks.org/dev/feedback.js" defer></script>
+<script src="https://availabooks.org/dev/annotations-anchor.js" defer></script>
+<script src="https://availabooks.org/dev/annotations.js" defer></script>
+<script type="text/javascript">
+	// `|| location.origin` matters even though https://availabooks.org is
+	// usually "" (root-relative, see the <head> comment above): several
+	// frozen tools/system-files modules (assessment.js, sql.js) branch on
+	// `window.SYSTEM_FILES_BASE` being *truthy* to decide "are we
+	// Cloudflare-hosted at all" before building their own lazy-load URLs —
+	// an empty string would read as false and misroute them into decommissioned
+	// Blogger-JSONP code. This keeps the static tags above root-relative
+	// (fast, no extra hop) while still giving those modules a real,
+	// always-truthy origin to build their own dev-relative
+	// URLs from.
+	const SYSTEM_FILES_BASE = "https://availabooks.org" || location.origin
+	const SYSTEM_VERSION = "dev"
+	// Mirrored onto window so other system modules (sql.js, assessment.js,
+	// etc.) can still build SYSTEM_FILES_BASE/SYSTEM_VERSION-relative URLs
+	// for scripts they only decide to lazily load once the page is already
+	// running (e.g. sql-grader.js).
+	window.SYSTEM_FILES_BASE = SYSTEM_FILES_BASE
+	window.SYSTEM_VERSION = SYSTEM_VERSION
+
+    function loadCrossOrigin(src){
+        const script = document.createElement("script");
+        script.src = src
+        document.head.appendChild(script);
+    }
+
+    // Still needed: other frozen system modules (sql.js, websql.js,
+    // assessment.js) make their own independent Blogger JSONP calls with
+    // &callback=loadCode — this isn't dead code just because our own
+    // system.js/css.css loading stopped using it.
+    function loadCode(x){
+      injectJs(x.feed.entry[0].content.$t)
+    }
+
+    function injectJs(code){
+      const s = document.createElement(`script`)
+      s.replaceChildren(code)
+      document.head.appendChild(s)
+    }
+
+    function loadBook() {
+      // Unlike Blogger, this page's own origin serves book.json as a plain
+      // static JSON asset (see staticSite.js's buildBookJson) — no feed
+      // shape to unwrap, just fetch and hand it to initialize(). Relative
+      // (not root-relative) so it still resolves correctly when served
+      // under a path prefix (e.g. availabooks.org/js/).
+      fetch('book.json')
+        .then((response) => response.json())
+        .then((bookInfo) => initialize(bookInfo));
+    }
+  </script>
+<meta name="availabooks-clip-base" content="audio/">
+</head>
+<body>
+<div id="msg-galley"></div>
+<div class="index-boxnbt">
+<header class="entry-header" style="display:flex;align-items:center;justify-content:space-between;">
+<button type="button" class="material-symbols-outlined menu-button open-menu-button" onclick="showMenu()" aria-label="Contents and tools" aria-controls="menu" aria-expanded="false">menu</button>
+<h1 class="post-title entry-title" itemprop="headline"><span id='title'>Using Views</span></h1>
+<button type="button" class="material-symbols-outlined menu-button login-button" onclick="handleLogin()" title="Log in" aria-label="Log in" aria-expanded="false">person</button>
+</header>
+<div id="menu" role="dialog" aria-label="Contents and tools" hidden></div>
+<div class="post-body entry-content" data-pagefind-body><h1 data-pagefind-meta="title" data-block-id="l7zwqt">Chapter 22: Using Views</h1><div class="learning" data-block-id="9w4lti">
+<p>Learning Objectives</p>
+<div class="objectives">
+<ol type="1">
+<li>Describe what a view is and how it differs from a table.</li>
+<li>Describe common uses and restrictions of views.</li>
+<li>Use CREATE VIEW to simplify a complex join.</li>
+<li>Use a view to reformat retrieved data or filter out unwanted rows.</li>
+<li>Use a view to simplify a query that includes a calculated field.</li>
+</ol>
+</div>
+</div>
+<h2 data-number="22.1" id="understanding-views" data-block-id="e997gz"><span class="header-section-number">22.1</span> Understanding Views</h2>
+<p data-block-id="bc58x6">Views are virtual tables. Unlike tables that contain data, views simply contain queries that dynamically retrieve data when used.</p>
+<div class="note" data-block-id="a2p6lg">
+<blockquote>
+<p><strong>Updatable Views in PostgreSQL.</strong> Unlike some DBMSs, which treat every view as strictly read-only, PostgreSQL automatically allows you to INSERT, UPDATE, or DELETE through a "simple" view — one built from a single table, without joins, aggregates, DISTINCT, or GROUP BY. More complex views, like the ones built in this lesson, are read-only by default, though PostgreSQL lets you make them writable too by defining an INSTEAD OF trigger.</p>
+</blockquote>
+</div>
+<p data-block-id="sywfdn">The best way to understand views is to look at an example. Back in the lesson on joining tables, you used a SELECT statement like the following to retrieve data from three tables:</p>
+<div class="sourceCode" id="cb1" data-block-id="j76g5k-2"><pre class="sourceCode sql websql data-art"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist, <span class="kw">work</span>, subject</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> artist.artist_id <span class="op">=</span> <span class="kw">work</span>.artist_id</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="kw">AND</span> subject.work_id <span class="op">=</span> <span class="kw">work</span>.work_id</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="kw">AND</span> subject.subject <span class="op">=</span> <span class="st">'Portrait'</span>;</span></code></pre></div>
+<p data-block-id="t081q2">That query was used to retrieve the artists who had created a work with a specific subject. Anyone needing this data would have to understand the table structure, as well as how to create the query and join the tables. To retrieve the same data for another subject (or for multiple subjects), you would have to modify the last WHERE clause.</p>
+<p data-block-id="8hl0ie">Now imagine that you could wrap that entire query in a virtual table called ArtistsBySubject. You could then simply do the following to retrieve the same data:</p>
+<div class="sourceCode" id="cb2" data-block-id="zwow5b"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> ArtistsBySubject</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> subject <span class="op">=</span> <span class="st">'Portrait'</span>;</span></code></pre></div>
+<p data-block-id="2ftfld">This is where views come into play. ArtistsBySubject is a view, and as a view, it does not contain any columns or data. Instead, it contains a query — the same query used above to join the tables properly.</p>
+<div class="tip" data-block-id="yyzswg">
+<blockquote>
+<p><strong>DBMS Consistency.</strong> You'll be relieved to know that view creation syntax is supported pretty consistently by all the major DBMSs.</p>
+</blockquote>
+</div>
+<h2 data-number="22.2" id="why-use-views" data-block-id="1065ej"><span class="header-section-number">22.2</span> Why Use Views</h2>
+<p data-block-id="pc9gq3">You've already seen one use for views. Here are some other common uses:</p>
+<ul>
+<li data-block-id="uohsia">To reuse SQL statements.</li>
+<li data-block-id="drh0ur">To simplify complex SQL operations. After the query is written, it can be reused easily, without having to know the details of the underlying query itself.</li>
+<li data-block-id="mnltm5">To expose parts of a table instead of complete tables.</li>
+<li data-block-id="qpfl0y">To secure data. Users can be given access to specific subsets of tables instead of to entire tables.</li>
+<li data-block-id="7cgqxl">To change data formatting and representation. Views can return data formatted and presented differently from their underlying tables.</li>
+</ul>
+<p data-block-id="cc9jr5">For the most part, after views are created, they can be used in the same way as tables. You can perform SELECT operations, filter and sort data, join views to other views or tables, and possibly even add and update data. (There are some restrictions on this last item. More on that in a moment.)</p>
+<p data-block-id="1nop97">The important thing to remember is views are just that — views into data stored elsewhere. Views contain no data themselves, so the data they return is retrieved from other tables. When data is added or changed in those tables, the views will return that changed data.</p>
+<div class="caution" data-block-id="h7u4db">
+<blockquote>
+<p><strong>Performance Issues.</strong> Because views contain no data, any retrieval needed to execute a query must be processed every time the view is used. If you create complex views with multiple joins and filters, or if you nest views, you may find that performance is dramatically degraded. Be sure you test execution before deploying applications that use views extensively.</p>
+</blockquote>
+</div>
+<h2 data-number="22.3" id="view-rules-and-restrictions" data-block-id="4b23ui"><span class="header-section-number">22.3</span> View Rules and Restrictions</h2>
+<p data-block-id="pa9bbw">Before you create views yourself, you should be aware of some restrictions. Unfortunately, the restrictions tend to be very DBMS specific, so check your own DBMS documentation before proceeding.</p>
+<p data-block-id="l5gd1n">Here are some of the most common rules and restrictions governing view creation and usage:</p>
+<ul>
+<li data-block-id="hzw3xh">Like tables, views must be uniquely named. (They cannot be named with the name of any other table or view.)</li>
+<li data-block-id="0o1a0o">There is no limit to the number of views that can be created.</li>
+<li data-block-id="fzzk31">To create views, you must have security access. This level of access is usually granted by the database administrator.</li>
+<li data-block-id="tdmoi8">Views can be nested; that is, a view may be built using a query that retrieves data from another view. The exact number of nested levels allowed varies from DBMS to DBMS. (Nesting views may seriously degrade query performance, so test this thoroughly before using it in production environments.)</li>
+<li data-block-id="xeits9">Many DBMSs prohibit the use of the ORDER BY clause in view queries.</li>
+<li data-block-id="tsvy49">Some DBMSs require that every column returned be named; this will require the use of aliases if columns are calculated fields. (See the lesson on creating calculated fields for more information on column aliases.)</li>
+<li data-block-id="iz7pni">Views cannot be indexed, nor can they have triggers or default values associated with them.</li>
+<li data-block-id="tqwpug">In PostgreSQL, only "simple" views (built from a single table, with no joins, aggregates, DISTINCT, or GROUP BY) are automatically updatable. More complex views are read-only unless you define an INSTEAD OF trigger to handle writes yourself.</li>
+<li data-block-id="vm80y3">Some DBMSs allow you to create views that do not allow rows to be inserted or updated if that insertion or update will cause that row to no longer be part of the view. For example, if you have a view that retrieves only museums with a website on file, updating a museum to remove its website would make that museum fall out of the view. This is the default behavior and is allowed, but depending on your DBMS, you might be able to prevent this from occurring.</li>
+</ul>
+<div class="tip" data-block-id="epnjpg">
+<blockquote>
+<p><strong>Refer to Your DBMS Documentation.</strong> That's a long list of rules, and your own DBMS documentation will likely contain additional rules too. It is worth taking the time to understand what restrictions you must adhere to before creating views.</p>
+</blockquote>
+</div>
+<h2 data-number="22.4" id="creating-views" data-block-id="dy0aq3"><span class="header-section-number">22.4</span> Creating Views</h2>
+<p data-block-id="7b2bnu">So now that you know what views are (and the rules and restrictions that govern them), let's look at view creation.</p>
+<p data-block-id="yyc5mq">Views are created using the CREATE VIEW statement. Like CREATE TABLE, CREATE VIEW can only be used to create a view that does not exist.</p>
+<div class="note" data-block-id="rz9cbv">
+<blockquote>
+<p><strong>Renaming Views.</strong> To remove a view, you use the DROP statement. The syntax is simply <code>DROP VIEW viewname;</code>. To overwrite (or update) a view, you must first DROP it and then re-create it.</p>
+</blockquote>
+</div>
+<h2 data-number="22.5" id="using-views-to-simplify-complex-joins" data-block-id="l5gkjv"><span class="header-section-number">22.5</span> Using Views to Simplify Complex Joins</h2>
+<p data-block-id="4j1vkl">One of the most common uses of views is to hide complex SQL, and this often involves joins. You can use a chat with an AI assistant to create this view:</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement to create a view named ArtistsBySubject that joins the artist, work, and subject tables and returns full_name, nationality, and the subject." data-block-id="wia66y">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement to create a view named ArtistsBySubject that joins the artist, work, and subject tables and returns full_name, nationality, and the subject.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>A view wraps a SELECT statement with a CREATE VIEW header. Here's the SQL statement:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">VIEW</span> ArtistsBySubject <span class="kw">AS</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, subject.subject</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist, <span class="kw">work</span>, subject</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> artist.artist_id <span class="op">=</span> <span class="kw">work</span>.artist_id</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="kw">AND</span> subject.work_id <span class="op">=</span> <span class="kw">work</span>.work_id;</span></code></pre></div>
+<p>This creates a view named ArtistsBySubject that joins the three tables to return the full_name, nationality, and subject for every recorded work, without restricting the results to any single subject. You can filter the view by subject afterward with a plain WHERE clause.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-63"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb4" data-block-id="213b66"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">VIEW</span> ArtistsBySubject <span class="kw">AS</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, subject.subject</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist, <span class="kw">work</span>, subject</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> artist.artist_id <span class="op">=</span> <span class="kw">work</span>.artist_id</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="kw">AND</span> subject.work_id <span class="op">=</span> <span class="kw">work</span>.work_id;</span></code></pre></div>
+<p data-block-id="timwnv">This statement creates a view named ArtistsBySubject, which joins three tables to return a list of every artist along with the subject of each work they created. If you were to use <code>SELECT * FROM ArtistsBySubject</code>, you'd list every artist and every subject recorded.</p>
+<p data-block-id="ui7m0j">To retrieve a list of artists who created a work with the subject "Portrait," you can do the following:</p>
+<div class="sourceCode" id="cb5" data-block-id="zwow5b-2"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> ArtistsBySubject</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> subject <span class="op">=</span> <span class="st">'Portrait'</span>;</span></code></pre></div>
+<p data-block-id="ks1f3l">This statement retrieves specific data from the view by issuing a WHERE clause. When the DBMS processes the request, it adds the specified WHERE clause to any existing WHERE clauses in the view query so that the data is filtered correctly.</p>
+<p data-block-id="v0elq5">As you can see, views can greatly simplify the use of complex SQL statements. Using views, you can write the underlying SQL once and then reuse it as needed.</p>
+<div class="tip" data-block-id="ma8u9e">
+<blockquote>
+<p><strong>Creating Reusable Views.</strong> It is a good idea to create views that are not tied to specific data. For example, the view created above returns artists for every subject, not just the subject "Portrait" (for which the view was first demonstrated). Expanding the scope of the view enables it to be reused, making it even more useful. It also eliminates the need for you to create and maintain multiple similar views.</p>
+</blockquote>
+</div>
+<h2 data-number="22.6" id="using-views-to-reformat-retrieved-data" data-block-id="k4zaja"><span class="header-section-number">22.6</span> Using Views to Reformat Retrieved Data</h2>
+<p data-block-id="98jgl1">As mentioned above, another common use of views is for reformatting retrieved data. The following SELECT statement, using the same concatenation pattern shown earlier in this book, returns the museum name and city in a single combined calculated column:</p>
+<div class="sourceCode" id="cb6" data-block-id="fv4zfm-2"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">RTRIM</span>(name) <span class="op">||</span> <span class="st">' ('</span> <span class="op">||</span> <span class="fu">RTRIM</span>(city) <span class="op">||</span> <span class="st">')'</span> <span class="kw">AS</span> museum_title</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> museum</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> name;</span></code></pre></div>
+<p data-block-id="a20tth">Now suppose that you regularly needed results in this format. Rather than perform the concatenation each time it was needed, you could create a view and use that instead. To turn this statement into a view, you can do the following:</p>
+<div class="sourceCode" id="cb7" data-block-id="jcsl5l"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">VIEW</span> MuseumLocations <span class="kw">AS</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">RTRIM</span>(name) <span class="op">||</span> <span class="st">' ('</span> <span class="op">||</span> <span class="fu">RTRIM</span>(city) <span class="op">||</span> <span class="st">')'</span> <span class="kw">AS</span> museum_title</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> museum;</span></code></pre></div>
+<p data-block-id="1al88g">This statement creates a view using the exact same query as the previous SELECT statement. To retrieve the data to create a full list of museum labels, simply do the following:</p>
+<div class="sourceCode" id="cb8" data-block-id="re64ch"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="op">*</span> <span class="kw">FROM</span> MuseumLocations;</span></code></pre></div>
+<div class="note" data-block-id="gb1q0v">
+<blockquote>
+<p><strong>SELECT Restrictions All Apply.</strong> Earlier in this lesson it was stated that the syntax used to create views is rather consistent between DBMSs. A view simply wraps a SELECT statement, and the syntax of that SELECT must adhere to all the rules and restrictions of the DBMS being used — including how it handles string concatenation.</p>
+</blockquote>
+</div>
+<h2 data-number="22.7" id="using-views-to-filter-unwanted-data" data-block-id="g0wumt"><span class="header-section-number">22.7</span> Using Views to Filter Unwanted Data</h2>
+<p data-block-id="posea3">Views are also useful for applying common WHERE clauses. For example, you might want to define a MuseumsWithWebsite view so that it filters out museums without a website on file. To do this, you can use the following statement:</p>
+<div class="sourceCode" id="cb9" data-block-id="49cdya"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">VIEW</span> MuseumsWithWebsite <span class="kw">AS</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> museum_id, name, url</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> museum</span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> url <span class="kw">IS</span> <span class="kw">NOT</span> <span class="kw">NULL</span>;</span></code></pre></div>
+<p data-block-id="lws3y5">Obviously, when publishing a directory of museum websites, you'd want to ignore museums that have no website listed. The WHERE clause here filters out those rows that have NULL values in the url column so that they'll not be retrieved.</p>
+<p data-block-id="dx8dqb">View MuseumsWithWebsite can now be used like any table:</p>
+<div class="sourceCode" id="cb10" data-block-id="v9zdwz"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="op">*</span> <span class="kw">FROM</span> MuseumsWithWebsite <span class="kw">ORDER</span> <span class="kw">BY</span> name;</span></code></pre></div>
+<div class="note" data-block-id="yqeh1v">
+<blockquote>
+<p><strong>WHERE Clauses and WHERE Clauses.</strong> If a WHERE clause is used when retrieving data from the view, the two sets of clauses (the one in the view and the one passed to it) will be combined automatically.</p>
+</blockquote>
+</div>
+<h2 data-number="22.8" id="using-views-with-calculated-fields" data-block-id="oio5yc"><span class="header-section-number">22.8</span> Using Views with Calculated Fields</h2>
+<p data-block-id="ntsh4a">Views are exceptionally useful for simplifying the use of calculated fields. This calculation was introduced in the lesson on summarizing data. The following SELECT statement retrieves the works for a specific artist, calculating the area for each work:</p>
+<div class="sourceCode" id="cb11" data-block-id="x496ki"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> work_id,</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>       name,</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>       width, height,</span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>       width <span class="op">*</span> height <span class="kw">AS</span> area</span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> <span class="kw">work</span></span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> artist_id <span class="op">=</span> <span class="dv">500</span>;</span></code></pre></div>
+<p data-block-id="331zow">To turn this into a view, you can use a chat with an AI assistant to write the SELECT statement:</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement to create a view named WorkAreas that lists work_id, artist_id, name, width, height, and a calculated area (width times height) for every work." data-block-id="a6nn40">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement to create a view named WorkAreas that lists work_id, artist_id, name, width, height, and a calculated area (width times height) for every work.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>Here's the SQL statement:</p>
+<div class="sourceCode" id="cb12"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">VIEW</span> WorkAreas <span class="kw">AS</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> work_id, artist_id, name, width, height, width <span class="op">*</span> height <span class="kw">AS</span> area</span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> <span class="kw">work</span>;</span></code></pre></div>
+<p>This view calculates the area column for every work in the work table, without restricting the results to any single artist. You can filter the view by artist_id afterward.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-64"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb13" data-block-id="go88ec"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">VIEW</span> WorkAreas <span class="kw">AS</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> work_id, artist_id, name, width, height, width <span class="op">*</span> height <span class="kw">AS</span> area</span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> <span class="kw">work</span>;</span></code></pre></div>
+<p data-block-id="jis8ju">To retrieve the details for the works created by artist 500 (Pierre-Auguste Renoir, the output above), do the following:</p>
+<div class="sourceCode" id="cb14" data-block-id="ertzyc"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="op">*</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> WorkAreas</span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> artist_id <span class="op">=</span> <span class="dv">500</span>;</span></code></pre></div>
+<p data-block-id="oaagnl">As you can see, views are easy to create and even easier to use. Used correctly, views can greatly simplify complex data manipulation.</p>
+<h2 data-number="22.9" id="summary" data-block-id="c0kl0i"><span class="header-section-number">22.9</span> Summary</h2>
+<p data-block-id="ph2sio">Views are virtual tables. They do not contain data, but instead, they contain queries that retrieve data as needed. Views provide a level of encapsulation around SQL SELECT statements and can be used to simplify data manipulation, as well as to reformat or secure underlying data.</p>
+</div>
+</div>
+</body>
+</html>

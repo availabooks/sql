@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>SQL and Database Management</title>
+<!-- external libraries -->
+<script src="https://unpkg.com/turndown/dist/turndown.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/vanjs-org/van/public/van-1.6.1.nomodule.min.js" type="text/javascript"></script>
+<!-- font links -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet"/>
+<!-- button icon -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/>
+<link rel="stylesheet" href="https://availabooks.org/dev/css.css"/>
+<script src="https://availabooks.org/dev/reader-store.js" defer></script>
+<script src="https://availabooks.org/dev/synced-storage.js" defer></script>
+<script src="https://availabooks.org/dev/notes-store.js" defer></script>
+<script src="https://availabooks.org/dev/save-status.js" defer></script>
+<script src="https://availabooks.org/dev/page-volume.js" defer></script>
+<script src="https://availabooks.org/dev/system.js" defer></script>
+<script src="https://availabooks.org/dev/websql.js" defer></script>
+<script src="https://availabooks.org/dev/feedback.js" defer></script>
+<script src="https://availabooks.org/dev/annotations-anchor.js" defer></script>
+<script src="https://availabooks.org/dev/annotations.js" defer></script>
+<script type="text/javascript">
+	// `|| location.origin` matters even though https://availabooks.org is
+	// usually "" (root-relative, see the <head> comment above): several
+	// frozen tools/system-files modules (assessment.js, sql.js) branch on
+	// `window.SYSTEM_FILES_BASE` being *truthy* to decide "are we
+	// Cloudflare-hosted at all" before building their own lazy-load URLs —
+	// an empty string would read as false and misroute them into decommissioned
+	// Blogger-JSONP code. This keeps the static tags above root-relative
+	// (fast, no extra hop) while still giving those modules a real,
+	// always-truthy origin to build their own dev-relative
+	// URLs from.
+	const SYSTEM_FILES_BASE = "https://availabooks.org" || location.origin
+	const SYSTEM_VERSION = "dev"
+	// Mirrored onto window so other system modules (sql.js, assessment.js,
+	// etc.) can still build SYSTEM_FILES_BASE/SYSTEM_VERSION-relative URLs
+	// for scripts they only decide to lazily load once the page is already
+	// running (e.g. sql-grader.js).
+	window.SYSTEM_FILES_BASE = SYSTEM_FILES_BASE
+	window.SYSTEM_VERSION = SYSTEM_VERSION
+
+    function loadCrossOrigin(src){
+        const script = document.createElement("script");
+        script.src = src
+        document.head.appendChild(script);
+    }
+
+    // Still needed: other frozen system modules (sql.js, websql.js,
+    // assessment.js) make their own independent Blogger JSONP calls with
+    // &callback=loadCode — this isn't dead code just because our own
+    // system.js/css.css loading stopped using it.
+    function loadCode(x){
+      injectJs(x.feed.entry[0].content.$t)
+    }
+
+    function injectJs(code){
+      const s = document.createElement(`script`)
+      s.replaceChildren(code)
+      document.head.appendChild(s)
+    }
+
+    function loadBook() {
+      // Unlike Blogger, this page's own origin serves book.json as a plain
+      // static JSON asset (see staticSite.js's buildBookJson) — no feed
+      // shape to unwrap, just fetch and hand it to initialize(). Relative
+      // (not root-relative) so it still resolves correctly when served
+      // under a path prefix (e.g. availabooks.org/js/).
+      fetch('book.json')
+        .then((response) => response.json())
+        .then((bookInfo) => initialize(bookInfo));
+    }
+  </script>
+<meta name="availabooks-clip-base" content="audio/">
+</head>
+<body>
+<div id="msg-galley"></div>
+<div class="index-boxnbt">
+<header class="entry-header" style="display:flex;align-items:center;justify-content:space-between;">
+<button type="button" class="material-symbols-outlined menu-button open-menu-button" onclick="showMenu()" aria-label="Contents and tools" aria-controls="menu" aria-expanded="false">menu</button>
+<h1 class="post-title entry-title" itemprop="headline"><span id='title'>Constraints, Indexes, and Triggers</span></h1>
+<button type="button" class="material-symbols-outlined menu-button login-button" onclick="handleLogin()" title="Log in" aria-label="Log in" aria-expanded="false">person</button>
+</header>
+<div id="menu" role="dialog" aria-label="Contents and tools" hidden></div>
+<div class="post-body entry-content" data-pagefind-body><h1 data-pagefind-meta="title" data-block-id="qfo8dc">Chapter 26: Constraints, Indexes, and Triggers</h1><div class="learning" data-block-id="c8hid8">
+<p>Learning Objectives</p>
+<div class="objectives">
+<ol type="1">
+<li>Describe how constraints, indexes, and triggers each help enforce the rules of a well-designed database.</li>
+<li>Use a <code>CHECK</code> constraint to enforce a custom business rule on a column's values.</li>
+<li>Describe what a composite primary key is and when one is needed.</li>
+<li>Describe what an index is, why it improves query performance, and what it costs in return.</li>
+<li>Create single-column, multi-column, and unique indexes with <code>CREATE INDEX</code>, and remove them with <code>DROP INDEX</code>.</li>
+<li>Describe what a trigger is, and the events and timing that can cause one to fire.</li>
+<li>Write a trigger function in PL/pgSQL and attach it to a table with <code>CREATE TRIGGER</code>.</li>
+</ol>
+</div>
+</div>
+<h2 data-number="26.1" id="beyond-primary-and-foreign-keys" data-block-id="n4bzw9"><span class="header-section-number">26.1</span> Beyond Primary and Foreign Keys</h2>
+<p data-block-id="wm6hao">The lesson on creating and manipulating tables introduced constraints — <code>NOT NULL</code>, <code>UNIQUE</code>, <code>PRIMARY KEY</code>, <code>FOREIGN KEY</code>, and <code>CHECK</code> — as the tools PostgreSQL gives you to keep bad data out of a table in the first place. Primary and foreign keys got most of the attention there, because they are the constraints every relational table needs. This lesson picks up where that one left off, rounding out <code>CHECK</code> constraints and composite primary keys, and then introduces two more advanced features that build on the same idea of letting the DBMS enforce rules instead of trusting every client application to do it correctly: indexes, which make your queries faster, and triggers, which let the database react automatically to changes in your data.</p>
+<div class="caution" data-block-id="6ij77p">
+<blockquote>
+<p><strong>These Features Are Not Fully Portable.</strong> Constraints, indexes, and triggers are all supported by every major DBMS, but the exact syntax varies quite a bit from one to the next. Everything in this lesson is written specifically for PostgreSQL.</p>
+</blockquote>
+</div>
+<h2 data-number="26.2" id="enforcing-custom-rules-with-check" data-block-id="sagbax"><span class="header-section-number">26.2</span> Enforcing Custom Rules with CHECK</h2>
+<p data-block-id="f19czd">Recall that a <code>CHECK</code> constraint defines a logical test that a column's value must pass before a row can be inserted or updated. Unlike <code>NOT NULL</code> or <code>UNIQUE</code>, which enforce one fixed rule, <code>CHECK</code> lets you write whatever rule your data actually needs.</p>
+<p data-block-id="kil96q">Take the <code>work</code> table. It records the <code>width</code> and <code>height</code> of each work of art, but nothing so far stops a cataloguer from typing in a zero or a negative number by mistake. A <code>CHECK</code> constraint can close that gap:</p>
+<div class="sourceCode" id="cb1" data-block-id="zn9lgi"><pre class="sourceCode sql websql data-art"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">ALTER</span> <span class="kw">TABLE</span> <span class="kw">work</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">ADD</span> <span class="kw">CONSTRAINT</span> work_dimensions_positive</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">CHECK</span> (width <span class="op">&gt;</span> <span class="dv">0</span> <span class="kw">AND</span> height <span class="op">&gt;</span> <span class="dv">0</span>);</span></code></pre></div>
+<p data-block-id="hx0k8r">From now on, any <code>INSERT</code> or <code>UPDATE</code> on <code>work</code> that tries to set <code>width</code> or <code>height</code> to zero or less is rejected before it ever reaches the table. Try it:</p>
+<div class="sourceCode" id="cb2" data-block-id="bjh9wj"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">UPDATE</span> <span class="kw">work</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SET</span> width <span class="op">=</span> <span class="op">-</span><span class="dv">10</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> work_id <span class="op">=</span> <span class="dv">500</span>;</span></code></pre></div>
+<p data-block-id="2h85yf">This statement fails with a constraint violation error naming <code>work_dimensions_positive</code>, rather than silently storing an impossible measurement.</p>
+<div class="note" data-block-id="oy8ild">
+<blockquote>
+<p><strong>CHECK Constraints Can't See Other Rows.</strong> A <code>CHECK</code> constraint can only test the values within the row being written — it has no way to compare against other rows in the table, or against a different table entirely. <code>width &gt; 0 AND height &gt; 0</code> works because both values live on the same row. Later in this lesson, you'll see that this is exactly the kind of limitation triggers are built to get around.</p>
+</blockquote>
+</div>
+<h2 data-number="26.3" id="composite-primary-keys" data-block-id="pxui3l"><span class="header-section-number">26.3</span> Composite Primary Keys</h2>
+<p data-block-id="ik1s66">The lesson on creating and manipulating tables mentioned that a primary key can sometimes span more than one column — a composite primary key — and showed the generic syntax for one. The <code>subject</code> table in this book's own database is a good real example of when you'd need it.</p>
+<p data-block-id="xhyvss">Every other table in this book's database has had a primary key since it was first created, but <code>subject</code> has gone without one. Each row in <code>subject</code> records one subject depicted in a work, linked back to <code>work</code> by <code>work_id</code>. A single work can depict more than one subject — recall the transaction processing lesson, where a work named "Winter Market" was recorded with both "Marketplace" and "Winter Landscape" as subjects. That's exactly why <code>subject</code> was left without a single-column primary key in the first place: a plain primary key on <code>work_id</code> alone would refuse to let a second subject row reference the same work, which rules out <code>work_id</code> alone as the primary key. What actually makes each row of <code>subject</code> unique is the <em>combination</em> of <code>work_id</code> and <code>subject</code>, so now is a good time to add the primary key it's been missing:</p>
+<div class="sourceCode" id="cb3" data-block-id="ztmkws"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">ALTER</span> <span class="kw">TABLE</span> subject</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">ADD</span> <span class="kw">CONSTRAINT</span> subject_pkey</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="kw">PRIMARY</span> <span class="kw">KEY</span> (work_id, subject);</span></code></pre></div>
+<p data-block-id="qv1w23">Now <code>subject</code> has the primary key every table should have, while still allowing as many rows per <code>work_id</code> as a work has subjects, and refusing to store the exact same <code>work_id</code>/<code>subject</code> pair twice.</p>
+<div class="tip" data-block-id="soyqsw">
+<blockquote>
+<p><strong>Checking Whether a Table Already Has a Primary Key.</strong> Before adding a primary key to an existing table, it's worth checking whether one is already there — attempting to add a second primary key to a table results in an error. You can see a table's current constraints, primary keys included, with <code>\d subject</code> in <code>psql</code>, or by querying the <code>information_schema.table_constraints</code> view.</p>
+</blockquote>
+</div>
+<h2 data-number="26.4" id="understanding-indexes" data-block-id="fdgzat"><span class="header-section-number">26.4</span> Understanding Indexes</h2>
+<p data-block-id="kxaz5e">Every query you've written so far has worked correctly regardless of how many rows a table holds. But correctness and speed are two different things. Consider a query used earlier in this book:</p>
+<div class="sourceCode" id="cb4" data-block-id="7byvnh"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, style</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> nationality <span class="op">=</span> <span class="st">'French'</span>;</span></code></pre></div>
+<p data-block-id="93n7xc">Without any help, PostgreSQL has to check the <code>nationality</code> value of every single row in <code>artist</code> to find the French ones — a sequential scan. On a table with a few hundred rows, that's instant. On a table with tens of millions, it's not.</p>
+<div class="term" data-block-id="cb1pxm">
+<blockquote>
+<p><strong>Index</strong> — A separate, ordered structure the DBMS maintains alongside a table, used to look up rows quickly by the value of one or more columns, without having to scan the entire table.</p>
+</blockquote>
+</div>
+<p data-block-id="hd00xb">You've actually already been relying on an index without knowing it: the lesson on creating and manipulating tables noted that PostgreSQL automatically builds an index on every primary key, which is why looking a row up by its primary key is fast even on a huge table. Indexes are that same idea, made available for any column (or combination of columns) you choose.</p>
+<div class="tip" data-block-id="oa7v38">
+<blockquote>
+<p><strong>An Index Is Like a Book's Index.</strong> The name is not a coincidence. Rather than flipping through every page of a book looking for a topic, you check the index at the back, which is already sorted, and jump straight to the right page. A database index works the same way, keeping a sorted copy of a column's values, each one paired with a pointer to where the full row actually lives.</p>
+</blockquote>
+</div>
+<h3 data-number="26.4.1" id="the-cost-of-indexes" data-block-id="ns3kd4"><span class="header-section-number">26.4.1</span> The Cost of Indexes</h3>
+<p data-block-id="hsj5p2">Indexes aren't free, which is why PostgreSQL doesn't simply index every column on every table automatically.</p>
+<ul>
+<li data-block-id="o3qtph">An index takes up disk space of its own, separate from the table it indexes.</li>
+<li data-block-id="7u1fu9">Every <code>INSERT</code>, <code>UPDATE</code>, or <code>DELETE</code> on the table must also update every index defined on it, which makes writes slower.</li>
+<li data-block-id="tj3ht3">Too many indexes on a heavily written table can slow it down more than the indexes speed up reads.</li>
+</ul>
+<div class="caution" data-block-id="lchofi">
+<blockquote>
+<p><strong>Index the Columns You Actually Query.</strong> A good candidate for an index is a column frequently used in a <code>WHERE</code> clause, a <code>JOIN</code> condition, or an <code>ORDER BY</code> clause on a large table — not just any column that seems important. Adding an index to a column you rarely filter or sort on gains you nothing and still costs you on every write.</p>
+</blockquote>
+</div>
+<h3 data-number="26.4.2" id="creating-indexes" data-block-id="s0o80z"><span class="header-section-number">26.4.2</span> Creating Indexes</h3>
+<p data-block-id="p45zhe">Indexes are created with the <code>CREATE INDEX</code> statement:</p>
+<div class="sourceCode" id="cb5" data-block-id="9u1kuv"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">INDEX</span> indexname</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="kw">ON</span> tablename (column1, column2, <span class="op">..</span>.);</span></code></pre></div>
+<p data-block-id="0wpgm0">Say the <code>artist</code> table has grown large, and queries filtering by <code>nationality</code> — like the one at the start of this section — have gotten noticeably slower. You can use a chat with an AI assistant to write the statement that adds an index:</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement to create an index on the nationality column of the artist table." data-block-id="a8qjhv">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement to create an index on the nationality column of the artist table.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>You use <code>CREATE INDEX</code>, naming the index and specifying the table and column it covers. Here's the SQL statement:</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">INDEX</span> idx_artist_nationality</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="kw">ON</span> artist (nationality);</span></code></pre></div>
+<p>This creates an index named idx_artist_nationality that PostgreSQL will consult automatically whenever a query filters or sorts on the nationality column, instead of scanning every row in artist.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-65"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb7" data-block-id="4wazag"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">INDEX</span> idx_artist_nationality</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="kw">ON</span> artist (nationality);</span></code></pre></div>
+<div class="tip" data-block-id="45z5q2">
+<blockquote>
+<p><strong>Naming Indexes.</strong> PostgreSQL doesn't require any particular naming convention, but <code>idx_tablename_columnname</code> (as used above) is a common one — it makes an index's purpose obvious at a glance, and keeps it from being confused with a table or constraint name.</p>
+</blockquote>
+</div>
+<p data-block-id="7mkx04">You are not limited to a single column. A multi-column index is useful when queries regularly filter or join on more than one column together. The <code>work</code> table, for example, is frequently joined to both <code>artist</code> and <code>museum</code> at once:</p>
+<div class="sourceCode" id="cb8" data-block-id="zp1jte"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">INDEX</span> idx_work_artist_museum</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="kw">ON</span> <span class="kw">work</span> (artist_id, museum_id);</span></code></pre></div>
+<p data-block-id="lwdigl">Finally, <code>CREATE UNIQUE INDEX</code> builds an index that also enforces uniqueness, which is exactly what happens behind the scenes whenever you add a <code>UNIQUE</code> constraint. The two statements below are equivalent — pick whichever reads more clearly to you:</p>
+<div class="sourceCode" id="cb9" data-block-id="7jrrlq"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">ALTER</span> <span class="kw">TABLE</span> museum</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="kw">ADD</span> <span class="kw">CONSTRAINT</span> museum_name_unique <span class="kw">UNIQUE</span> (name);</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">UNIQUE</span> <span class="kw">INDEX</span> idx_museum_name</span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="kw">ON</span> museum (name);</span></code></pre></div>
+<div class="note" data-block-id="oz18sf">
+<blockquote>
+<p><strong>Constraints and Indexes Overlap on Purpose.</strong> This is why the <code>UNIQUE</code> constraint was introduced back in the lesson on creating and manipulating tables, well before indexes came up: a <code>UNIQUE</code> constraint <em>is</em>, under the hood, a unique index plus a rule that rejects any write that would violate it. A plain (non-unique) index, like the one added to <code>artist.nationality</code> above, has no such rule — it exists purely for speed and never rejects a write.</p>
+</blockquote>
+</div>
+<h3 data-number="26.4.3" id="seeing-whether-an-index-is-used" data-block-id="eyfpzs"><span class="header-section-number">26.4.3</span> Seeing Whether an Index Is Used</h3>
+<p data-block-id="fx5580">PostgreSQL lets you check whether a query actually uses an index with the <code>EXPLAIN</code> statement, which shows the query plan the DBMS intends to run, without running the query itself:</p>
+<div class="sourceCode" id="cb10" data-block-id="v0x08e"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">EXPLAIN</span> <span class="kw">SELECT</span> full_name, nationality, style</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> nationality <span class="op">=</span> <span class="st">'French'</span>;</span></code></pre></div>
+<p data-block-id="9kyozr">On a small table like this book's <code>artist</code> table, PostgreSQL will likely still choose a <code>Seq Scan</code> (sequential scan) even with the index in place — for a handful of rows, scanning the whole table is actually cheaper than consulting an index. On a table large enough for the index to pay off, the same <code>EXPLAIN</code> would instead report an <code>Index Scan</code> using <code>idx_artist_nationality</code>, meaning PostgreSQL used the index rather than reading every row.</p>
+<div class="tip" data-block-id="8qq8q7">
+<blockquote>
+<p><strong>EXPLAIN ANALYZE.</strong> <code>EXPLAIN</code> alone estimates a plan without running the query. Adding <code>ANALYZE</code> (<code>EXPLAIN ANALYZE ...</code>) actually runs it and reports real timings alongside the plan, which is more useful once you're comparing performance rather than just checking which plan PostgreSQL intends to use.</p>
+</blockquote>
+</div>
+<h3 data-number="26.4.4" id="removing-indexes" data-block-id="uotzke"><span class="header-section-number">26.4.4</span> Removing Indexes</h3>
+<p data-block-id="pf7m9e">An index that isn't earning its keep can be removed with <code>DROP INDEX</code>:</p>
+<div class="sourceCode" id="cb11" data-block-id="ky7vff"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">DROP</span> <span class="kw">INDEX</span> idx_work_artist_museum;</span></code></pre></div>
+<div class="note" data-block-id="16w1hc">
+<blockquote>
+<p><strong>Other Index Types.</strong> Every index in this lesson is PostgreSQL's default: a B-tree index, well suited to the equality and range comparisons used in most <code>WHERE</code> clauses. PostgreSQL also supports several specialized index types — <code>GIN</code> for indexing values inside <code>JSONB</code> columns or arrays, <code>GiST</code> for geometric and full-text data, and others — that go well beyond what this lesson covers. Consult the PostgreSQL documentation if you find yourself indexing anything other than ordinary scalar columns.</p>
+</blockquote>
+</div>
+<h2 data-number="26.5" id="understanding-triggers" data-block-id="7an0rw"><span class="header-section-number">26.5</span> Understanding Triggers</h2>
+<p data-block-id="xto0i2">Constraints, including <code>CHECK</code>, can only validate a single row against a fixed rule at the moment it's written. Sometimes you need the database to actually <em>do</em> something in response to a change — run a calculation, copy a value somewhere else, log what changed — automatically, without depending on every application or user to remember to do it. That's what a trigger is for.</p>
+<div class="term" data-block-id="o1pyxg">
+<blockquote>
+<p><strong>Trigger</strong> — Database code that runs automatically whenever a specified event (an <code>INSERT</code>, <code>UPDATE</code>, or <code>DELETE</code>) occurs on a specified table.</p>
+</blockquote>
+</div>
+<p data-block-id="fcjhps">Triggers share some of the same motivation as stored procedures, discussed in an earlier lesson: they move logic out of client applications and into the database itself, so it's enforced consistently no matter what application, script, or person is writing to the table.</p>
+<p data-block-id="yxuemz">A PostgreSQL trigger is really two pieces working together:</p>
+<ul>
+<li data-block-id="2fj4z8">A <strong>trigger function</strong> — ordinary PL/pgSQL code, written much like the functions from the lesson on stored procedures, except that it's written specifically to run as a trigger and returns the special type <code>TRIGGER</code> rather than an ordinary value.</li>
+<li data-block-id="wb6ixi">A <strong>trigger definition</strong>, created with <code>CREATE TRIGGER</code>, which tells PostgreSQL which table to watch, which events to watch for (<code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, or some combination), and when to run the function relative to those events.</li>
+</ul>
+<p data-block-id="6xw5oj">Two settings determine exactly when a trigger fires:</p>
+<ul>
+<li data-block-id="69lspb"><strong>Timing</strong> — <code>BEFORE</code>, <code>AFTER</code>, or <code>INSTEAD OF</code>. A <code>BEFORE</code> trigger runs before the triggering statement takes effect, and can inspect or even change the row before it's written. An <code>AFTER</code> trigger runs once the change has already happened, and is typically used to react to it — for example, writing to a separate log table. <code>INSTEAD OF</code> triggers are a special case used on views; the lesson on views mentioned that a complex view is read-only unless you define one of these to tell PostgreSQL how to translate a write against the view into real changes on its underlying tables.</li>
+<li data-block-id="uiawzr"><strong>Level</strong> — <code>FOR EACH ROW</code>, which runs the trigger once per affected row, or <code>FOR EACH STATEMENT</code>, which runs it once for the whole statement regardless of how many rows it touches. Every example in this lesson uses <code>FOR EACH ROW</code>, by far the more common choice.</li>
+</ul>
+<p data-block-id="rpx9mz">Inside a row-level trigger function, PostgreSQL makes the row being written available through two special record variables: <code>NEW</code>, the row's value after the change (available in <code>INSERT</code> and <code>UPDATE</code> triggers), and <code>OLD</code>, the row's value before the change (available in <code>UPDATE</code> and <code>DELETE</code> triggers).</p>
+<h3 data-number="26.5.1" id="a-before-trigger-stamping-the-time-of-the-last-update" data-block-id="erqy4y"><span class="header-section-number">26.5.1</span> A BEFORE Trigger: Stamping the Time of the Last Update</h3>
+<p data-block-id="s32pao">Suppose you want to know, at a glance, when each museum's record was last changed. First, add a column to hold that timestamp:</p>
+<div class="sourceCode" id="cb12" data-block-id="k1hf01"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">ALTER</span> <span class="kw">TABLE</span> museum</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="kw">ADD</span> <span class="kw">COLUMN</span> last_updated <span class="dt">TIMESTAMP</span>;</span></code></pre></div>
+<p data-block-id="asnux4">You could rely on every <code>UPDATE</code> statement to set <code>last_updated = CURRENT_TIMESTAMP</code> by hand, but that depends on nobody ever forgetting — exactly the kind of client-side rule this lesson opened by warning against. A trigger enforces it instead. First, the trigger function:</p>
+<div class="sourceCode" id="cb13" data-block-id="r746k1"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">FUNCTION</span> set_museum_last_updated()</span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>RETURNS <span class="kw">TRIGGER</span></span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>LANGUAGE plpgsql</span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a><span class="kw">AS</span> $$</span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a><span class="cf">BEGIN</span></span>
+<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">NEW</span>.last_updated <span class="op">=</span> <span class="fu">CURRENT_TIMESTAMP</span>;</span>
+<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a>    <span class="kw">RETURN</span> <span class="kw">NEW</span>;</span>
+<span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a><span class="cf">END</span>;</span>
+<span id="cb13-9"><a href="#cb13-9" aria-hidden="true" tabindex="-1"></a>$$;</span></code></pre></div>
+<p data-block-id="0rkxox">Then the trigger definition that attaches this function to <code>museum</code>:</p>
+<div class="sourceCode" id="cb14" data-block-id="7y1rc0"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">TRIGGER</span> museum_last_updated</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="kw">BEFORE</span> <span class="kw">UPDATE</span> <span class="kw">ON</span> museum</span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="cf">FOR</span> <span class="kw">EACH</span> <span class="kw">ROW</span></span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a><span class="kw">EXECUTE</span> <span class="kw">FUNCTION</span> set_museum_last_updated();</span></code></pre></div>
+<p data-block-id="lfy8rq-66"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb15" data-block-id="uzak6c"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="kw">ALTER</span> <span class="kw">TABLE</span> museum</span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="kw">ADD</span> <span class="kw">COLUMN</span> last_updated <span class="dt">TIMESTAMP</span>;</span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">FUNCTION</span> set_museum_last_updated()</span>
+<span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a>RETURNS <span class="kw">TRIGGER</span></span>
+<span id="cb15-6"><a href="#cb15-6" aria-hidden="true" tabindex="-1"></a>LANGUAGE plpgsql</span>
+<span id="cb15-7"><a href="#cb15-7" aria-hidden="true" tabindex="-1"></a><span class="kw">AS</span> $$</span>
+<span id="cb15-8"><a href="#cb15-8" aria-hidden="true" tabindex="-1"></a><span class="cf">BEGIN</span></span>
+<span id="cb15-9"><a href="#cb15-9" aria-hidden="true" tabindex="-1"></a>    <span class="kw">NEW</span>.last_updated <span class="op">=</span> <span class="fu">CURRENT_TIMESTAMP</span>;</span>
+<span id="cb15-10"><a href="#cb15-10" aria-hidden="true" tabindex="-1"></a>    <span class="kw">RETURN</span> <span class="kw">NEW</span>;</span>
+<span id="cb15-11"><a href="#cb15-11" aria-hidden="true" tabindex="-1"></a><span class="cf">END</span>;</span>
+<span id="cb15-12"><a href="#cb15-12" aria-hidden="true" tabindex="-1"></a>$$;</span>
+<span id="cb15-13"><a href="#cb15-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb15-14"><a href="#cb15-14" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">TRIGGER</span> museum_last_updated</span>
+<span id="cb15-15"><a href="#cb15-15" aria-hidden="true" tabindex="-1"></a><span class="kw">BEFORE</span> <span class="kw">UPDATE</span> <span class="kw">ON</span> museum</span>
+<span id="cb15-16"><a href="#cb15-16" aria-hidden="true" tabindex="-1"></a><span class="cf">FOR</span> <span class="kw">EACH</span> <span class="kw">ROW</span></span>
+<span id="cb15-17"><a href="#cb15-17" aria-hidden="true" tabindex="-1"></a><span class="kw">EXECUTE</span> <span class="kw">FUNCTION</span> set_museum_last_updated();</span></code></pre></div>
+<p data-block-id="2lnpm8">The trigger fires <code>BEFORE UPDATE</code>, which matters here: because it runs before the row is actually written, the function can modify <code>NEW</code> directly, and that modified version — including the freshly stamped <code>last_updated</code> — is what actually gets saved. The function ends with <code>RETURN NEW</code>, handing that modified row back to PostgreSQL to write; a <code>BEFORE</code> trigger that instead returned <code>NULL</code> would silently cancel the write altogether.</p>
+<p data-block-id="b9js7s">Try updating a museum's phone number, without ever mentioning <code>last_updated</code>:</p>
+<div class="sourceCode" id="cb16" data-block-id="d19hhz"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="kw">UPDATE</span> museum</span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SET</span> phone <span class="op">=</span> <span class="st">'5551234567'</span></span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> museum_id <span class="op">=</span> <span class="dv">3</span>;</span></code></pre></div>
+<p data-block-id="wv3x9u">Querying the row afterward shows <code>last_updated</code> set to the current timestamp anyway — the trigger set it automatically, the same way it will for every future update, from every application, with no chance of anyone forgetting.</p>
+<h3 data-number="26.5.2" id="an-after-trigger-logging-a-columns-history" data-block-id="v4hm3z"><span class="header-section-number">26.5.2</span> An AFTER Trigger: Logging a Column's History</h3>
+<p data-block-id="kvr7h0">A <code>BEFORE</code> trigger reaches into a write that hasn't happened yet. An <code>AFTER</code> trigger is better suited to reacting to a write that already has — for instance, keeping a history of a column that shouldn't normally change but occasionally does, like a museum's <code>url</code>.</p>
+<p data-block-id="8qgl52">First, a table to hold that history:</p>
+<div class="sourceCode" id="cb17" data-block-id="k873x5"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">TABLE</span> museum_url_history (</span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a>    museum_id  <span class="dt">INTEGER</span> <span class="kw">NOT</span> <span class="kw">NULL</span> <span class="kw">REFERENCES</span> museum (museum_id),</span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a>    old_url    <span class="dt">VARCHAR</span>(<span class="dv">255</span>),</span>
+<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a>    changed_at <span class="dt">TIMESTAMP</span> <span class="kw">NOT</span> <span class="kw">NULL</span></span>
+<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a>);</span></code></pre></div>
+<p data-block-id="n1my4z">Then a trigger function that records the <em>old</em> url whenever it's about to be overwritten:</p>
+<div class="sourceCode" id="cb18" data-block-id="htl8kg"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">FUNCTION</span> log_museum_url_change()</span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>RETURNS <span class="kw">TRIGGER</span></span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>LANGUAGE plpgsql</span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a><span class="kw">AS</span> $$</span>
+<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a><span class="cf">BEGIN</span></span>
+<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">INSERT</span> <span class="kw">INTO</span> museum_url_history (museum_id, old_url, changed_at)</span>
+<span id="cb18-7"><a href="#cb18-7" aria-hidden="true" tabindex="-1"></a>    <span class="kw">VALUES</span> (<span class="kw">OLD</span>.museum_id, <span class="kw">OLD</span>.url, <span class="fu">CURRENT_TIMESTAMP</span>);</span>
+<span id="cb18-8"><a href="#cb18-8" aria-hidden="true" tabindex="-1"></a>    <span class="kw">RETURN</span> <span class="kw">NULL</span>;</span>
+<span id="cb18-9"><a href="#cb18-9" aria-hidden="true" tabindex="-1"></a><span class="cf">END</span>;</span>
+<span id="cb18-10"><a href="#cb18-10" aria-hidden="true" tabindex="-1"></a>$$;</span></code></pre></div>
+<p data-block-id="bpg967">And the trigger definition:</p>
+<div class="sourceCode" id="cb19" data-block-id="8qbz2s"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">TRIGGER</span> museum_url_change</span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a><span class="kw">AFTER</span> <span class="kw">UPDATE</span> <span class="kw">OF</span> url <span class="kw">ON</span> museum</span>
+<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a><span class="cf">FOR</span> <span class="kw">EACH</span> <span class="kw">ROW</span></span>
+<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a><span class="cf">WHEN</span> (<span class="kw">OLD</span>.url <span class="kw">IS</span> <span class="kw">DISTINCT</span> <span class="kw">FROM</span> <span class="kw">NEW</span>.url)</span>
+<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a><span class="kw">EXECUTE</span> <span class="kw">FUNCTION</span> log_museum_url_change();</span></code></pre></div>
+<p data-block-id="lfy8rq-67"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb20" data-block-id="b7p16q"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">TABLE</span> museum_url_history (</span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>    museum_id  <span class="dt">INTEGER</span> <span class="kw">NOT</span> <span class="kw">NULL</span> <span class="kw">REFERENCES</span> museum (museum_id),</span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a>    old_url    <span class="dt">VARCHAR</span>(<span class="dv">255</span>),</span>
+<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a>    changed_at <span class="dt">TIMESTAMP</span> <span class="kw">NOT</span> <span class="kw">NULL</span></span>
+<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a>);</span>
+<span id="cb20-6"><a href="#cb20-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb20-7"><a href="#cb20-7" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">FUNCTION</span> log_museum_url_change()</span>
+<span id="cb20-8"><a href="#cb20-8" aria-hidden="true" tabindex="-1"></a>RETURNS <span class="kw">TRIGGER</span></span>
+<span id="cb20-9"><a href="#cb20-9" aria-hidden="true" tabindex="-1"></a>LANGUAGE plpgsql</span>
+<span id="cb20-10"><a href="#cb20-10" aria-hidden="true" tabindex="-1"></a><span class="kw">AS</span> $$</span>
+<span id="cb20-11"><a href="#cb20-11" aria-hidden="true" tabindex="-1"></a><span class="cf">BEGIN</span></span>
+<span id="cb20-12"><a href="#cb20-12" aria-hidden="true" tabindex="-1"></a>    <span class="kw">INSERT</span> <span class="kw">INTO</span> museum_url_history (museum_id, old_url, changed_at)</span>
+<span id="cb20-13"><a href="#cb20-13" aria-hidden="true" tabindex="-1"></a>    <span class="kw">VALUES</span> (<span class="kw">OLD</span>.museum_id, <span class="kw">OLD</span>.url, <span class="fu">CURRENT_TIMESTAMP</span>);</span>
+<span id="cb20-14"><a href="#cb20-14" aria-hidden="true" tabindex="-1"></a>    <span class="kw">RETURN</span> <span class="kw">NULL</span>;</span>
+<span id="cb20-15"><a href="#cb20-15" aria-hidden="true" tabindex="-1"></a><span class="cf">END</span>;</span>
+<span id="cb20-16"><a href="#cb20-16" aria-hidden="true" tabindex="-1"></a>$$;</span>
+<span id="cb20-17"><a href="#cb20-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb20-18"><a href="#cb20-18" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">TRIGGER</span> museum_url_change</span>
+<span id="cb20-19"><a href="#cb20-19" aria-hidden="true" tabindex="-1"></a><span class="kw">AFTER</span> <span class="kw">UPDATE</span> <span class="kw">OF</span> url <span class="kw">ON</span> museum</span>
+<span id="cb20-20"><a href="#cb20-20" aria-hidden="true" tabindex="-1"></a><span class="cf">FOR</span> <span class="kw">EACH</span> <span class="kw">ROW</span></span>
+<span id="cb20-21"><a href="#cb20-21" aria-hidden="true" tabindex="-1"></a><span class="cf">WHEN</span> (<span class="kw">OLD</span>.url <span class="kw">IS</span> <span class="kw">DISTINCT</span> <span class="kw">FROM</span> <span class="kw">NEW</span>.url)</span>
+<span id="cb20-22"><a href="#cb20-22" aria-hidden="true" tabindex="-1"></a><span class="kw">EXECUTE</span> <span class="kw">FUNCTION</span> log_museum_url_change();</span></code></pre></div>
+<p data-block-id="qlcurc">A few details are worth calling out:</p>
+<ul>
+<li data-block-id="bt3tom"><code>AFTER UPDATE OF url</code> restricts the trigger to updates that touch the <code>url</code> column specifically — an update that only changes <code>phone</code> never fires it.</li>
+<li data-block-id="0m3t94">The <code>WHEN</code> clause is an extra filter evaluated before the function is even called. <code>OLD.url IS DISTINCT FROM NEW.url</code> is true only when the url's value has actually changed (<code>IS DISTINCT FROM</code> compares two values for inequality the same way <code>&lt;&gt;</code> does, except that it also correctly treats <code>NULL</code> as different from any non-<code>NULL</code> value, and as equal to another <code>NULL</code>, rather than returning an unknown result). Together, these two restrictions mean a statement like <code>UPDATE museum SET url = url WHERE ...</code> — which touches the <code>url</code> column but doesn't change its value — won't log anything.</li>
+<li data-block-id="anoo69">Because this trigger fires <code>AFTER</code> the row has already been written, there's nothing left for it to change, so it ends with <code>RETURN NULL</code> rather than <code>RETURN NEW</code>. For an <code>AFTER</code> trigger, PostgreSQL ignores whatever the function returns either way; <code>NULL</code> is simply the conventional choice.</li>
+</ul>
+<p data-block-id="kvao4h">Now try changing a museum's url:</p>
+<div class="sourceCode" id="cb21" data-block-id="2szaxh"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="kw">UPDATE</span> museum</span>
+<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SET</span> url <span class="op">=</span> <span class="st">'https://newsite.example.org'</span></span>
+<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> museum_id <span class="op">=</span> <span class="dv">3</span>;</span></code></pre></div>
+<div class="sourceCode" id="cb22" data-block-id="phcf0i"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="op">*</span> <span class="kw">FROM</span> museum_url_history;</span></code></pre></div>
+<p data-block-id="kv4bl3">The second query shows a new row recording the museum's previous url and the moment it changed — a permanent history that required no extra work from whatever application or person happened to run the <code>UPDATE</code>.</p>
+<h3 data-number="26.5.3" id="removing-triggers" data-block-id="qq5dgd"><span class="header-section-number">26.5.3</span> Removing Triggers</h3>
+<p data-block-id="ntyigu">A trigger is removed with <code>DROP TRIGGER</code>, naming both the trigger and the table it's attached to (trigger names only need to be unique within a single table, so PostgreSQL needs both to find the right one):</p>
+<div class="sourceCode" id="cb23" data-block-id="dw5isl"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="kw">DROP</span> <span class="kw">TRIGGER</span> museum_url_change <span class="kw">ON</span> museum;</span></code></pre></div>
+<p data-block-id="hgqgl7">Dropping a trigger does not remove its trigger function — the two are separate objects. To remove the function as well:</p>
+<div class="sourceCode" id="cb24" data-block-id="r7s2u5"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="kw">DROP</span> <span class="kw">FUNCTION</span> log_museum_url_change();</span></code></pre></div>
+<div class="caution" data-block-id="2ud45n">
+<blockquote>
+<p><strong>Triggers Are Easy to Forget About.</strong> A trigger runs silently, with no statement in the application code or ad hoc query that reveals it's there. This is exactly what makes triggers powerful — nobody has to remember to invoke them — but it also means unexpected side effects (an <code>UPDATE</code> that seems to also add rows to some other table you didn't ask about) can be genuinely confusing to track down if you don't already know a trigger exists. Keep triggers few, well named, and documented, and check for them (<code>\d tablename</code> in <code>psql</code> lists any triggers on a table) before assuming a table's behavior is fully explained by its columns and constraints alone.</p>
+</blockquote>
+</div>
+<h2 data-number="26.6" id="summary" data-block-id="2cmx3m"><span class="header-section-number">26.6</span> Summary</h2>
+<p data-block-id="itaxqt">In this lesson, you extended what you already knew about constraints with <code>CHECK</code>, used to enforce custom rules a <code>NOT NULL</code> or <code>UNIQUE</code> constraint can't express, and with composite primary keys, used when no single column can uniquely identify a row on its own. You then learned about indexes: separate structures the DBMS maintains to speed up lookups on columns you frequently filter, join, or sort on, at the cost of extra storage and slower writes, created with <code>CREATE INDEX</code> and removed with <code>DROP INDEX</code>. Finally, you learned about triggers: PL/pgSQL functions attached to a table with <code>CREATE TRIGGER</code> that run automatically before or after an <code>INSERT</code>, <code>UPDATE</code>, or <code>DELETE</code>, letting the database react to changes on its own rather than depending on every application to remember to do so. Constraints, indexes, and triggers are each substantial topics in their own right, and this lesson has only introduced them — refer to the PostgreSQL documentation for the fuller picture.</p>
+</div>
+</div>
+</body>
+</html>

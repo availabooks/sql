@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>SQL and Database Management</title>
+<!-- external libraries -->
+<script src="https://unpkg.com/turndown/dist/turndown.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/vanjs-org/van/public/van-1.6.1.nomodule.min.js" type="text/javascript"></script>
+<!-- font links -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet"/>
+<!-- button icon -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/>
+<link rel="stylesheet" href="https://availabooks.org/dev/css.css"/>
+<script src="https://availabooks.org/dev/reader-store.js" defer></script>
+<script src="https://availabooks.org/dev/synced-storage.js" defer></script>
+<script src="https://availabooks.org/dev/notes-store.js" defer></script>
+<script src="https://availabooks.org/dev/save-status.js" defer></script>
+<script src="https://availabooks.org/dev/page-volume.js" defer></script>
+<script src="https://availabooks.org/dev/system.js" defer></script>
+<script src="https://availabooks.org/dev/websql.js" defer></script>
+<script src="https://availabooks.org/dev/feedback.js" defer></script>
+<script src="https://availabooks.org/dev/annotations-anchor.js" defer></script>
+<script src="https://availabooks.org/dev/annotations.js" defer></script>
+<script type="text/javascript">
+	// `|| location.origin` matters even though https://availabooks.org is
+	// usually "" (root-relative, see the <head> comment above): several
+	// frozen tools/system-files modules (assessment.js, sql.js) branch on
+	// `window.SYSTEM_FILES_BASE` being *truthy* to decide "are we
+	// Cloudflare-hosted at all" before building their own lazy-load URLs —
+	// an empty string would read as false and misroute them into decommissioned
+	// Blogger-JSONP code. This keeps the static tags above root-relative
+	// (fast, no extra hop) while still giving those modules a real,
+	// always-truthy origin to build their own dev-relative
+	// URLs from.
+	const SYSTEM_FILES_BASE = "https://availabooks.org" || location.origin
+	const SYSTEM_VERSION = "dev"
+	// Mirrored onto window so other system modules (sql.js, assessment.js,
+	// etc.) can still build SYSTEM_FILES_BASE/SYSTEM_VERSION-relative URLs
+	// for scripts they only decide to lazily load once the page is already
+	// running (e.g. sql-grader.js).
+	window.SYSTEM_FILES_BASE = SYSTEM_FILES_BASE
+	window.SYSTEM_VERSION = SYSTEM_VERSION
+
+    function loadCrossOrigin(src){
+        const script = document.createElement("script");
+        script.src = src
+        document.head.appendChild(script);
+    }
+
+    // Still needed: other frozen system modules (sql.js, websql.js,
+    // assessment.js) make their own independent Blogger JSONP calls with
+    // &callback=loadCode — this isn't dead code just because our own
+    // system.js/css.css loading stopped using it.
+    function loadCode(x){
+      injectJs(x.feed.entry[0].content.$t)
+    }
+
+    function injectJs(code){
+      const s = document.createElement(`script`)
+      s.replaceChildren(code)
+      document.head.appendChild(s)
+    }
+
+    function loadBook() {
+      // Unlike Blogger, this page's own origin serves book.json as a plain
+      // static JSON asset (see staticSite.js's buildBookJson) — no feed
+      // shape to unwrap, just fetch and hand it to initialize(). Relative
+      // (not root-relative) so it still resolves correctly when served
+      // under a path prefix (e.g. availabooks.org/js/).
+      fetch('book.json')
+        .then((response) => response.json())
+        .then((bookInfo) => initialize(bookInfo));
+    }
+  </script>
+<meta name="availabooks-clip-base" content="audio/">
+</head>
+<body>
+<div id="msg-galley"></div>
+<div class="index-boxnbt">
+<header class="entry-header" style="display:flex;align-items:center;justify-content:space-between;">
+<button type="button" class="material-symbols-outlined menu-button open-menu-button" onclick="showMenu()" aria-label="Contents and tools" aria-controls="menu" aria-expanded="false">menu</button>
+<h1 class="post-title entry-title" itemprop="headline"><span id='title'>Filtering Data</span></h1>
+<button type="button" class="material-symbols-outlined menu-button login-button" onclick="handleLogin()" title="Log in" aria-label="Log in" aria-expanded="false">person</button>
+</header>
+<div id="menu" role="dialog" aria-label="Contents and tools" hidden></div>
+<div class="post-body entry-content" data-pagefind-body><h1 data-pagefind-meta="title" data-block-id="ogfzez">Chapter 6: Filtering Data</h1><div class="learning" data-block-id="qr8e1r">
+<p>Learning Objectives</p>
+<div class="objectives">
+<ol type="1">
+<li>Use the WHERE clause of a SELECT statement to filter the results of a query.</li>
+<li>Filter the rows of a query result to match against a single value.</li>
+<li>Filter the rows of a query result to look for non-matched values.</li>
+<li>Filter the rows of a query result to check against a range of values.</li>
+<li>Filter the rows of a query result to find rows without a value.</li>
+</ol>
+</div>
+</div>
+<h2 data-number="6.1" id="using-the-where-clause" data-block-id="ovb933"><span class="header-section-number">6.1</span> Using the WHERE Clause</h2>
+<p data-block-id="mihkjb">All the example queries you have encountered to this point in this resource have retrieved all of the rows from a database table. Usually, you will not need all of the rows from a table to meet your data needs. It is possible to create a SELECT statement that retrieves specific rows from a database table. These statements require the WHERE clause.</p>
+<div class="term" data-block-id="4smxb2">
+<blockquote>
+<p><strong>WHERE</strong> — The clause in a SELECT statement that is used to filter the rows retrieved by a query.</p>
+</blockquote>
+</div>
+<p data-block-id="mjhi56">The WHERE clause is used to define a condition or set of conditions that must be met for a row to be returned in a query result. These criteria are generally designed as a logical test that compares values for a column on a table to target values. Those values that meet the conditions are returned in the query result. Suppose you want an alphabetized list of the artists, and their nationality, who were born in the year 1861. You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement to display an alphabetized list of artists and their nationality. Show only those artists born in 1861." data-block-id="k9s89s">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement to display an alphabetized list of artists and their nationality. Show only those artists born in 1861.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>To display an alphabetized list of artists and their nationality, showing only those artists born in 1861, you can use the following SQL statement:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> birth <span class="op">=</span> <span class="dv">1861</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> full_name;</span></code></pre></div>
+<p>This query selects the full_name and nationality columns from the artist table. The WHERE clause filters the results to include only artists born in the year 1861. The ORDER BY clause sorts the results in alphabetical order based on the full_name column.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-10"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb2" data-block-id="bvdi4b"><pre class="sourceCode sql websql data-art"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span>   full_name, nationality</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span>     artist</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span>    birth <span class="op">=</span> <span class="dv">1861</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> full_name;</span></code></pre></div>
+<div class="note" data-block-id="bb8p7y-3">
+<blockquote>
+<p>This is one of the book's interactive query boxes (tied to the <code>artist</code>/<code>work</code>/<code>museum</code> schema diagram, with a "Play" button and results panel) — shown here as a plain code block until that component is built on this platform.</p>
+</blockquote>
+</div>
+<p data-block-id="pthj36">The query returns an alphabetized list of the artists and their nationality. There are nine artists retrieved by this query, even though there are 421 artists on the artist table. The nine artists retrieved all meet the condition set by the WHERE clause that the artist was born in 1861.</p>
+<div class="note" data-block-id="01uzsm">
+<blockquote>
+<p><strong>The Position of the WHERE Clause.</strong> The WHERE clause must appear third in the SELECT statement. Since the SELECT and FROM clauses are required in all SELECT statements, they appear first and second. All other clauses appear after the WHERE clause (notice the position of the ORDER BY clause in the example query above).</p>
+</blockquote>
+</div>
+<p data-block-id="qa4806">Consider the syntax of the WHERE clause. Generally a WHERE clause creates a logical test comparing values using a mathematical operator. In this example, the WHERE clause uses a logical test comparing the values in the birth column of the artist table with the value 1861. Those values on the table that are equal to 1861 meet the condition and will be retrieved by the query. Those that do not meet the condition are excluded from the query result. Only nine of the 421 artists in the table meet it.</p>
+<h2 data-number="6.2" id="the-where-clause-operators" data-block-id="20dsr4"><span class="header-section-number">6.2</span> The WHERE Clause Operators</h2>
+<p data-block-id="i93szd">You can use a number of different mathematical operators to compare values in the logical tests in the WHERE clause. Generally, these are constructed to compare the values in a column on the left side of an operator to a value on the right side (column = value). The example above uses the "=" operator, which requires that the values on the left side of the operator (in this case the values in the birth column) exactly match the value on the right side (the year 1861). The table below describes operators that can be used to compare values in the WHERE clause.</p>
+<h4 data-number="6.2.0.1" id="where-clause-operators" data-block-id="2gsbn2"><span class="header-section-number">6.2.0.1</span> WHERE Clause Operators</h4>
+<div class="table" data-block-id="q4y2ou">
+<table>
+<colgroup>
+<col style="width: 45%">
+<col style="width: 27%">
+<col style="width: 27%">
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: center;">Operator</th>
+<th>Description</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>=</code></td>
+<td>The values in the specified column match a stated value</td>
+<td><code>birth = 1861</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>&lt;&gt;</code></td>
+<td>The values in the specified column do not match a stated value</td>
+<td><code>birth &lt;&gt; 1861</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>!=</code></td>
+<td>The values in the specified column do not match a stated value</td>
+<td><code>birth != 1861</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>&lt;</code></td>
+<td>The values in the specified column are less than a stated value</td>
+<td><code>birth &lt; 1861</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>&lt;=</code></td>
+<td>The values in the specified column are less than or equal to a stated value</td>
+<td><code>birth &lt;= 1861</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>!&lt;</code></td>
+<td>The values in the specified column are not less than a stated value</td>
+<td><code>birth !&lt; 1861</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>&gt;</code></td>
+<td>The values in the specified column are greater than a stated value</td>
+<td><code>birth &gt; 1861</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>&gt;=</code></td>
+<td>The values in the specified column are greater than or equal to a stated value</td>
+<td><code>birth &gt;= 1861</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>!&gt;</code></td>
+<td>The values in the specified column are not greater than a stated value</td>
+<td><code>birth !&gt; 1861</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>BETWEEN</code></td>
+<td>The values in the specified column are within the range of two stated values</td>
+<td><code>birth BETWEEN 1860 AND 1861</code></td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>IS NULL</code></td>
+<td>The values in the specified column are NULL (without data)</td>
+<td><code>birth IS NULL</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 data-number="6.3" id="checking-against-a-single-value" data-block-id="l4v6e9"><span class="header-section-number">6.3</span> Checking Against a Single Value</h2>
+<p data-block-id="0mc15u">The most basic WHERE clauses compare the values in a column to a single value. This is demonstrated in the last example. In the example, the value in the birth column had to be 1861 for the row to be included in the query result. Consider two more examples using different operators.</p>
+<p data-block-id="q82g2q">Assume you want to list artists, their nationality, and their birth for artists born before 1400. You can use a chat with an AI assistant to create the SELECT statement that will retrieve this data:</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement to display a list of artists, their nationality, and their birth. Show only those artists born before 1400." data-block-id="6wslfs">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement to display a list of artists, their nationality, and their birth. Show only those artists born before 1400.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>To display a list of artists, their nationality, and their birth, showing only those artists born before 1400, you can use the following SQL statement:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, birth</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> birth <span class="op">&lt;</span> <span class="dv">1400</span>;</span></code></pre></div>
+<p>This query selects the full_name, nationality, and birth columns from the artist table. The WHERE clause filters the results to include only artists born before the year 1400. The resulting rows will contain the artist's full name, nationality, and birth year.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-11"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb4" data-block-id="bjal1b"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span>   full_name, nationality, birth</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span>     artist</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span>    birth <span class="op">&lt;</span> <span class="dv">1400</span>;</span></code></pre></div>
+<p data-block-id="xmd04i">The query retrieves the name, nationality, and birth for artists born before 1400. There is only one artist born before 1400. Note that for an artist to be born before 1400, their birth year would be less than 1400.</p>
+<p data-block-id="e7f6wz">You may want to also modify the last query to include any artists that were born in 1400 as well as those born before 1400. You can use a chat with an AI assistant to create the SELECT statement that will retrieve this data:</p>
+<div class="ai-conversation" data-prompt="Adjust the query to include artists who were born in 1400." data-block-id="4jeol9">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Adjust the query to include artists who were born in 1400.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>To adjust the query to include artists who were born in 1400, you can modify the comparison operator in the WHERE clause. Here's the updated SQL statement:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, birth</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> birth <span class="op">&lt;=</span> <span class="dv">1400</span>;</span></code></pre></div>
+<p>In this modified query, the WHERE clause includes the less than or equal to (&lt;=) operator instead of just the less than (&lt;) operator. This ensures that artists born in the year 1400 are included in the result set. The query will display the full name, nationality, and birth year of artists born before or in 1400.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-12"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb6" data-block-id="jm69r0"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span>   full_name, nationality, birth</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span>     artist</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span>    birth <span class="op">&lt;=</span> <span class="dv">1400</span>;</span></code></pre></div>
+<p data-block-id="qylr7h">In this query, the operator in the WHERE clause was modified to include those artists born in 1400. The <code>&lt;=</code> operator will select those artists born during or before 1400. Since there is an artist born in 1400 and an artist born before 1400, there are now two artists retrieved by the query.</p>
+<h2 data-number="6.4" id="checking-for-nonmatches" data-block-id="4k86je"><span class="header-section-number">6.4</span> Checking for Nonmatches</h2>
+<p data-block-id="nvomjt">In the previous examples, you have applied filters that select data that meet desired conditions. Sometimes it is easier to define the data you need by describing the values that should be excluded. For example, you may want to list all the artists who are not French. If you had to set up the filter only using matches, you would need to know all of the nationalities in the data and add conditions to include each nationality that isn't French. If there are French, English, and Canadian artists, the WHERE clause would need conditions to include the English and Canadian artists and not the French. Imagine how difficult this would be if there are artists from 100 countries in the list. The WHERE clause would also need to be modified when an artist with a new nationality is added to the data.</p>
+<p data-block-id="424t3s">In this case, it is much easier to create a criterion that excludes the French artists. You can use a chat with an AI assistant to create the SELECT statement that will retrieve this data:</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement to display a list of artists, their nationality, and their birth. Show only those artists who are not French." data-block-id="bdehau">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement to display a list of artists, their nationality, and their birth. Show only those artists who are not French.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>To display a list of artists, their nationality, and their birth, showing only those artists who are not French, you can use the following SQL statement:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, birth</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> nationality <span class="op">&lt;&gt;</span> <span class="st">'French'</span>;</span></code></pre></div>
+<p>This query selects the full_name, nationality, and birth columns from the artist table. The WHERE clause filters the results to include only artists whose nationality is not 'French'. The comparison operator &lt;&gt; is used to check for inequality. The resulting rows will contain the artist's full name, nationality, and birth year, excluding those with French nationality.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-13"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb8" data-block-id="cz7ye4"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span>   full_name, nationality, birth</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span>     artist</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span>    nationality <span class="op">&lt;&gt;</span> <span class="st">'French'</span>;</span></code></pre></div>
+<p data-block-id="g19lua">The condition in the WHERE clause uses the <code>&lt;&gt;</code> operator. This means that when the value in the nationality column is not French, it will be retrieved by the query. There are 306 artists with 17 different nationalities who are not French. Notice the single quotes around the word French in the WHERE clause. Anytime the value you wish to compare is text, it must be enclosed within single quotes. Quotes are not used when the values are numbers.</p>
+<div class="note" data-block-id="djgq95">
+<blockquote>
+<p><strong>When to Use Single Quotes in a Condition.</strong> When a value used in a condition in the WHERE clause is not a number, it must be enclosed within single quotes.</p>
+</blockquote>
+</div>
+<h2 data-number="6.5" id="checking-for-a-range-of-values" data-block-id="65a92i"><span class="header-section-number">6.5</span> Checking for a Range of Values</h2>
+<p data-block-id="xck1sl">There are times that you want to retrieve data within a range of values. To do this, you use the BETWEEN and AND keywords in place of operators in the WHERE clause. For this condition to work, you need beginning and ending values for the range. When you use the BETWEEN and AND keywords, the DBMS will include data that matches the beginning and ending values. In other words, the condition BETWEEN 10 AND 20 is logically the same as the combined conditions &gt;= 10 <em>and</em> &lt;= 20.</p>
+<div class="note" data-block-id="8v7ubu">
+<blockquote>
+<p><strong>BETWEEN and AND.</strong> The logical keywords BETWEEN and AND include the beginning and ending values. The condition:</p>
+<p><code>age BETWEEN 45 AND 50</code></p>
+<p>is logically the same as the condition</p>
+<p><code>age &gt;= 45 AND age &lt;= 50</code></p>
+</blockquote>
+</div>
+<p data-block-id="gghpba">Suppose that you want to list the artists, their nationality, and their birth who were born between 1400 and 1500. You can use a chat with an AI assistant to create the SELECT statement that will retrieve this data:</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement to display a list of artists, their nationality, and their birth. Show only those artists born between 1400 and 1500. Use the keywords BETWEEN and AND." data-block-id="q4sxeb">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement to display a list of artists, their nationality, and their birth. Show only those artists born between 1400 and 1500. Use the keywords BETWEEN and AND.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>Certainly! Here's the SQL statement using the keywords BETWEEN and AND to display a list of artists, their nationality, and their birth, showing only those artists born between 1400 and 1500:</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, birth</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> birth <span class="kw">BETWEEN</span> <span class="dv">1400</span> <span class="kw">AND</span> <span class="dv">1500</span>;</span></code></pre></div>
+<p>In this query, the BETWEEN keyword is used to specify the range of values, and the AND keyword is used to define the upper and lower bounds. The WHERE clause filters the results to include only artists whose birth year is between 1400 and 1500, inclusive. The resulting rows will contain the artist's full name, nationality, and birth year, limited to those born between 1400 and 1500.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-14"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb10" data-block-id="nzzqx1"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span>   full_name, nationality, birth</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span>     artist</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span>    birth <span class="kw">BETWEEN</span> <span class="dv">1400</span> <span class="kw">AND</span> <span class="dv">1500</span>;</span></code></pre></div>
+<p data-block-id="5ykz1d">This example uses the keywords BETWEEN and AND to define a criterion that includes values for the birth column that fall in the range of 1400 to 1500. The query returns 17 artists whose birth is in years within this range. The query will include the beginning and ending values for the birth column. In other words, it will retrieve artists whose birth falls in 1400 or 1500, if there are any.</p>
+<h2 data-number="6.6" id="checking-for-no-value" data-block-id="rwqsjt"><span class="header-section-number">6.6</span> Checking for No Value</h2>
+<p data-block-id="l91uln">There are times when some of the entries in a column contain no values. There is a special term for this situation: that entry is said to contain a NULL value. A NULL value is not 0, a space, or even a blank block of text. It is just the absence of data.</p>
+<div class="term" data-block-id="lb5dcx">
+<blockquote>
+<p><strong>NULL</strong> — When an entry for a column of data is empty, it is called a NULL value. NULL values are not 0, spaces, or even a blank collection of text. It is the absence of data for that column.</p>
+</blockquote>
+</div>
+<p data-block-id="6cwns6">When creating a criterion to filter for NULL values, you need special syntax. The logical statement <code>column = NULL</code> will not work. To check if a value is NULL, use the keywords IS NULL.</p>
+<p data-block-id="xr6rnd">Suppose that you want to list the artist's first and middle names for those entries on the artist table with a NULL value for the artist's middle names. You can use a chat with an AI assistant to create the SELECT statement that will retrieve this data:</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement to display a list of first and middle names for all artists with a NULL value for middle_names." data-block-id="hoy3ju">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement to display a list of first and middle names for all artists with a NULL value for middle_names.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>To display a list of first and middle names for all artists with a NULL value for middle_names, you can use the following SQL statement:</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, middle_names</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> middle_names <span class="kw">IS</span> <span class="kw">NULL</span>;</span></code></pre></div>
+<p>This query selects the first_name and middle_names columns from the artist table. The WHERE clause filters the results to include only artists whose middle_names column is NULL. The resulting rows will contain the first name and middle name (NULL) of artists with a NULL value for middle_names.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-15"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb12" data-block-id="lghqkr"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span>   full_name, middle_names</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span>     artist</span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span>    middle_names <span class="kw">IS</span> <span class="kw">NULL</span>;</span></code></pre></div>
+<p data-block-id="m1a2tn">This query lists all of the artists without middle names. Notice that 273 of the 421 artists on the artist table meet this criteria. NULL values do not always behave as you expect they might. For example, if you were to create a query to list all artists whose middle name is not "Van," you would expect to see all of the artists with a middle name other than "Van" — including those artists without a middle name. NULL values don't work that way, though. NULL values are not retrieved when you filter for non-matches. The syntax for this query is:</p>
+<div class="sourceCode" id="cb13" data-block-id="e1n7lf"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span>   full_name, middle_names</span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span>     artist</span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span>    middle_names <span class="op">&lt;&gt;</span> <span class="st">'Van'</span>;</span></code></pre></div>
+<p data-block-id="3446wu">Notice that all of the artists retrieved by the query have middle names. None of the artists with a NULL value for the middle_names column are included in the query result, even though those artists' middle names are also not "Van."</p>
+<div class="caution" data-block-id="78v9uu">
+<blockquote>
+<p><strong>NULL Values and Non-Matches.</strong> NULL values are not retrieved when you filter for non-matches using the &lt;&gt; or != operators.</p>
+</blockquote>
+</div>
+<h2 data-number="6.7" id="summary" data-block-id="42ui87"><span class="header-section-number">6.7</span> Summary</h2>
+<p data-block-id="ggaaqj">In this lesson, you learned how to use the WHERE clause to filter the data retrieved by a SELECT statement. In particular, you learned how to filter the rows of a query result to match against a single value, filter the rows of a query result to look for non-matched values, filter the rows of a query result to check against a range of values, and filter the rows of a query result to find rows without a value.</p>
+</div>
+</div>
+</body>
+</html>

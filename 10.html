@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>SQL and Database Management</title>
+<!-- external libraries -->
+<script src="https://unpkg.com/turndown/dist/turndown.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/vanjs-org/van/public/van-1.6.1.nomodule.min.js" type="text/javascript"></script>
+<!-- font links -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet"/>
+<!-- button icon -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/>
+<link rel="stylesheet" href="https://availabooks.org/dev/css.css"/>
+<script src="https://availabooks.org/dev/reader-store.js" defer></script>
+<script src="https://availabooks.org/dev/synced-storage.js" defer></script>
+<script src="https://availabooks.org/dev/notes-store.js" defer></script>
+<script src="https://availabooks.org/dev/save-status.js" defer></script>
+<script src="https://availabooks.org/dev/page-volume.js" defer></script>
+<script src="https://availabooks.org/dev/system.js" defer></script>
+<script src="https://availabooks.org/dev/websql.js" defer></script>
+<script src="https://availabooks.org/dev/feedback.js" defer></script>
+<script src="https://availabooks.org/dev/annotations-anchor.js" defer></script>
+<script src="https://availabooks.org/dev/annotations.js" defer></script>
+<script type="text/javascript">
+	// `|| location.origin` matters even though https://availabooks.org is
+	// usually "" (root-relative, see the <head> comment above): several
+	// frozen tools/system-files modules (assessment.js, sql.js) branch on
+	// `window.SYSTEM_FILES_BASE` being *truthy* to decide "are we
+	// Cloudflare-hosted at all" before building their own lazy-load URLs —
+	// an empty string would read as false and misroute them into decommissioned
+	// Blogger-JSONP code. This keeps the static tags above root-relative
+	// (fast, no extra hop) while still giving those modules a real,
+	// always-truthy origin to build their own dev-relative
+	// URLs from.
+	const SYSTEM_FILES_BASE = "https://availabooks.org" || location.origin
+	const SYSTEM_VERSION = "dev"
+	// Mirrored onto window so other system modules (sql.js, assessment.js,
+	// etc.) can still build SYSTEM_FILES_BASE/SYSTEM_VERSION-relative URLs
+	// for scripts they only decide to lazily load once the page is already
+	// running (e.g. sql-grader.js).
+	window.SYSTEM_FILES_BASE = SYSTEM_FILES_BASE
+	window.SYSTEM_VERSION = SYSTEM_VERSION
+
+    function loadCrossOrigin(src){
+        const script = document.createElement("script");
+        script.src = src
+        document.head.appendChild(script);
+    }
+
+    // Still needed: other frozen system modules (sql.js, websql.js,
+    // assessment.js) make their own independent Blogger JSONP calls with
+    // &callback=loadCode — this isn't dead code just because our own
+    // system.js/css.css loading stopped using it.
+    function loadCode(x){
+      injectJs(x.feed.entry[0].content.$t)
+    }
+
+    function injectJs(code){
+      const s = document.createElement(`script`)
+      s.replaceChildren(code)
+      document.head.appendChild(s)
+    }
+
+    function loadBook() {
+      // Unlike Blogger, this page's own origin serves book.json as a plain
+      // static JSON asset (see staticSite.js's buildBookJson) — no feed
+      // shape to unwrap, just fetch and hand it to initialize(). Relative
+      // (not root-relative) so it still resolves correctly when served
+      // under a path prefix (e.g. availabooks.org/js/).
+      fetch('book.json')
+        .then((response) => response.json())
+        .then((bookInfo) => initialize(bookInfo));
+    }
+  </script>
+<meta name="availabooks-clip-base" content="audio/">
+</head>
+<body>
+<div id="msg-galley"></div>
+<div class="index-boxnbt">
+<header class="entry-header" style="display:flex;align-items:center;justify-content:space-between;">
+<button type="button" class="material-symbols-outlined menu-button open-menu-button" onclick="showMenu()" aria-label="Contents and tools" aria-controls="menu" aria-expanded="false">menu</button>
+<h1 class="post-title entry-title" itemprop="headline"><span id='title'>Using Data Manipulation Functions</span></h1>
+<button type="button" class="material-symbols-outlined menu-button login-button" onclick="handleLogin()" title="Log in" aria-label="Log in" aria-expanded="false">person</button>
+</header>
+<div id="menu" role="dialog" aria-label="Contents and tools" hidden></div>
+<div class="post-body entry-content" data-pagefind-body><h1 data-pagefind-meta="title" data-block-id="78r4fg">Chapter 10: Using Data Manipulation Functions</h1><div class="learning" data-block-id="6b1lxc">
+<p>Learning Objectives</p>
+<div class="objectives">
+<ol type="1">
+<li>Describe the uses and limitations of data manipulation functions.</li>
+<li>Use functions to manipulate text.</li>
+<li>Use functions to manipulate dates and times.</li>
+<li>Use functions to manipulate numbers.</li>
+</ol>
+</div>
+</div>
+<h2 data-number="10.1" id="understanding-functions" data-block-id="ds4u9r"><span class="header-section-number">10.1</span> Understanding Functions</h2>
+<p data-block-id="4h9k7w">Structured query language supports the use of built-in functions. A function uses a defined algorithm to manipulate input data into a desired output. Functions are helpful and an important feature of SQL.</p>
+<div class="term" data-block-id="ntii8d">
+<blockquote>
+<p><strong>Function</strong> — A feature of SQL that uses a defined algorithm to manipulate input data into a desired output.</p>
+</blockquote>
+</div>
+<p data-block-id="s5wnzp">Functions can be used to manipulate different types of data including text, dates and time, and numbers. Functions can perform both simple and complex calculations. Functions can also be used to perform calculations on the data in individual rows of a query result or across the rows of a query result. In this lesson, you will learn how to use scalar functions, or functions that manipulate data on individual rows. Aggregate functions, or functions that perform calculations across the rows in a query result, will be discussed in a subsequent lesson.</p>
+<div class="term" data-block-id="y4399h">
+<blockquote>
+<p><strong>Scalar Function</strong> — Functions that manipulate data on individual rows of a query result.</p>
+</blockquote>
+</div>
+<h2 data-number="10.2" id="using-functions" data-block-id="5b51hk"><span class="header-section-number">10.2</span> Using Functions</h2>
+<p data-block-id="ldjbye">Functions can be used to perform several different types of operations. These include:</p>
+<ul>
+<li data-block-id="fjzew5"><strong>Text functions.</strong> Used to manipulate text. For example, you can use a function to convert all of the text to upper or lower case.</li>
+<li data-block-id="aqfd69"><strong>Date and time functions.</strong> Used to work with date and time values. One use of a date or time function would be to extract the year from a date.</li>
+<li data-block-id="3ppvkw"><strong>Numeric functions.</strong> Used to perform math. You would use a numeric function to calculate the square root of a number, for example.</li>
+<li data-block-id="fxqaqu"><strong>Formatting functions.</strong> Used to display data in a presentable way. For example, a formatting function would be used to display a monetary value using local formatting customs.</li>
+<li data-block-id="pvg92i"><strong>System functions.</strong> Used to return information about the working environment or the DBMS used. A system function would be used to retrieve login information.</li>
+</ul>
+<p data-block-id="dockd2">Functions are versatile. They can be used in the SELECT statement to manipulate data before it is displayed to the user. They can also be included in the WHERE clause to create more advanced filtering criteria.</p>
+<div class="caution" data-block-id="cnqfbu">
+<blockquote>
+<p><strong>DBMS and Function Support.</strong> Although SQL statements are generally supported the same by most DBMS, functions may not be. You may find that a function does not work if you migrate from using one DBMS to another.</p>
+</blockquote>
+</div>
+<p data-block-id="6nqntr">To use a function, you insert the name of the function, then in parentheses list the arguments for the function. An argument is a piece of data used in the function to complete the work of the function. Arguments can be required, or necessary for the algorithm to work, or optional. A function may also use more than one argument. Additionally, a function can be used as the argument for another function.</p>
+<div class="term" data-block-id="7vgn66">
+<blockquote>
+<p><strong>Argument</strong> — Data used by a function to complete the work of the function.</p>
+</blockquote>
+</div>
+<p data-block-id="rkkaf5">An example function call would be <code>UPPER('text')</code>. The name of the function is UPPER. The argument for this function is a string of text (in this case the word 'text'). Notice that the argument is in parentheses. The function will manipulate this text and return the word 'TEXT' all in upper-case letters.</p>
+<div class="note" data-block-id="n8qull">
+<blockquote>
+<p><strong>Function Names and Case Sensitivity.</strong> Keywords in the SQL language are not case sensitive. The same is true of function calls as well. You can invoke the UPPER function by referring to it in uppercase letters (UPPER), lowercase letters (upper), or mixed-case letters (UpPeR). This book will use uppercase letters to refer to functions.</p>
+</blockquote>
+</div>
+<p data-block-id="515siy">This lesson will provide examples of various types of functions. In particular it will discuss functions that manipulate text, dates and times, and numbers.</p>
+<h2 data-number="10.3" id="text-manipulation-functions" data-block-id="flv1db"><span class="header-section-number">10.3</span> Text Manipulation Functions</h2>
+<p data-block-id="ld3fsb">Text manipulation functions are used to transform text-based data in a SQL statement. It is important to note that using functions in an SQL query will not change the underlying data in the database. There are a number of different text manipulation functions. Common functions are presented in the following table.</p>
+<h4 data-number="10.3.0.1" id="commonly-used-text-manipulation-functions" data-block-id="j7epqu"><span class="header-section-number">10.3.0.1</span> Commonly Used Text Manipulation Functions</h4>
+<div class="table" data-block-id="blgsv4">
+<table>
+<colgroup>
+<col style="width: 32%">
+<col style="width: 41%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: center;">Function</th>
+<th>Argument(s)</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">UPPER</td>
+<td>A string of text</td>
+<td>Converts the text to all uppercase letters</td>
+</tr>
+<tr>
+<td style="text-align: center;">LOWER</td>
+<td>A string of text</td>
+<td>Converts the text to all lowercase letters</td>
+</tr>
+<tr>
+<td style="text-align: center;">LENGTH</td>
+<td>A string of text</td>
+<td>Returns the number of characters in the text</td>
+</tr>
+<tr>
+<td style="text-align: center;">SUBSTR</td>
+<td>A string of text, the starting position, and the number of characters to return</td>
+<td>Returns the specified number of characters starting at the specified starting position in the text</td>
+</tr>
+<tr>
+<td style="text-align: center;">STRPOS</td>
+<td>A string of text and a string of text to find within the first string</td>
+<td>Returns the position number within the first string where the second string begins</td>
+</tr>
+<tr>
+<td style="text-align: center;">LTRIM</td>
+<td>A string of text</td>
+<td>Removes spaces from left of the string</td>
+</tr>
+<tr>
+<td style="text-align: center;">RTRIM</td>
+<td>A string of text</td>
+<td>Removes spaces from right of the string</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p data-block-id="k7dolt">Suppose you want to view the full name of the artists all in uppercase letters. You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write an SQL statement to display the full_name of artists in uppercase letters. Name the column full_name_uppercase." data-block-id="11czo3">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write an SQL statement to display the full_name of artists in uppercase letters. Name the column full_name_uppercase.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>To display the full_name of artists in uppercase letters, you can use the UPPER() function. Here's the SQL statement:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">UPPER</span>(full_name) <span class="kw">as</span> full_name_uppercase</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist;</span></code></pre></div>
+<p>In this query, the UPPER() function is applied to the full_name column, which converts the text to uppercase letters. The result is aliased as full_name_uppercase. The query will return the full_name of artists in uppercase letters under the column name full_name_uppercase.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-33"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb2" data-block-id="ciatru"><pre class="sourceCode sql websql data-art"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">UPPER</span>(full_name) <span class="kw">as</span> full_name_uppercase</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist;</span></code></pre></div>
+<p data-block-id="ihwr0b">Notice the syntax of the use of the UPPER function in the SELECT clause. The name of the function is UPPER. The argument for the UPPER function is a string of text. The values in the full_name column are text. The UPPER function will transform all of the text to uppercase.</p>
+<p data-block-id="xqpv79">For the next example, suppose you want to calculate the number of characters in each artist's full name. Name the calculated column 'characters_in_name' (without the quotes). You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write an SQL statement to calculate the number of characters in each artists' full_name. Name the calculated field characters_in_name." data-block-id="zx0a4p">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write an SQL statement to calculate the number of characters in each artists' full_name. Name the calculated field characters_in_name.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>To calculate the number of characters in each artist's full_name and name the calculated field as characters_in_name, you can use the LENGTH() function. Here's the SQL statement:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, <span class="fu">LENGTH</span>(full_name) <span class="kw">as</span> characters_in_name</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist;</span></code></pre></div>
+<p>In this query, the LENGTH() function is applied to the full_name column, which calculates the number of characters in each artist's full name. The result is aliased as characters_in_name. The query will return the full_name of artists along with the corresponding number of characters in their full names under the column name characters_in_name.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-34"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb4" data-block-id="qcp0nx"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, <span class="fu">LENGTH</span>(full_name) <span class="kw">as</span> characters_in_name</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist;</span></code></pre></div>
+<p data-block-id="qhkqki">Notice the syntax of the use of the LENGTH function in the SELECT clause. The argument for the LENGTH function is a string of text. The values in the full_name column are text. The LENGTH function will calculate the number of characters in each artist's full name. Notice that, as expected, the number of characters is different for each artist.</p>
+<p data-block-id="ht14hy">In the next example assume you want to extract the first two characters of the artists' names. Name the calculated column 'artist_first_letters' (without the quotes). You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write an SQL statement to extract the first two characters from each artist's full name. Name the calculated column 'artist_first_letters' (without the quotes)." data-block-id="83k6hc">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write an SQL statement to extract the first two characters from each artist's full name. Name the calculated column 'artist_first_letters' (without the quotes).</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>To extract the first two characters from each artist's full name and name the calculated column as artist_first_letters, you can use the following SQL statement:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, <span class="fu">SUBSTR</span>(full_name, <span class="dv">1</span>, <span class="dv">2</span>) <span class="kw">AS</span> artist_first_letters</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist;</span></code></pre></div>
+<p>In this query, the SUBSTR() function is used to extract the substring from the beginning of the full_name column up to the second character. The result is aliased as artist_first_letters. The query will return the full_name of artists along with the first two characters of their full names under the column name artist_first_letters.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-35"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb6" data-block-id="tqpiat"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, <span class="fu">SUBSTR</span>(full_name, <span class="dv">1</span>, <span class="dv">2</span>) <span class="kw">AS</span> artist_first_letters</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist;</span></code></pre></div>
+<p data-block-id="tm7fea">The SUBSTR function is used to parse text by extracting a subset of text from another block of text. Notice the syntax of the SUBSTR function. It requires three arguments: the text to parse, where to start extracting text from the text, and how many characters to extract from the text. In this case, the text to parse is the values in the full_name column. You want to extract the first two characters, so you wish to start extracting at the first position. The final argument, the number of characters to extract, is 2. The result of this function is the first two characters of each artist's name.</p>
+<p data-block-id="2b3huh">In the last example of text functions you will need to use two functions. Suppose you want to extract the first name for each artist from the full name column. You will need to use the SUBSTR and STRPOS functions. Name the calculated column 'artist_first_name' (without the quotes). You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement to extract the first name for each artist from the full name column using a combination of the SUBSTR and STRPOS functions. Name the calculated column 'artist_first_name' (without the quotes)." data-block-id="v3qrv6">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement to extract the first name for each artist from the full name column using a combination of the SUBSTR and STRPOS functions. Name the calculated column 'artist_first_name' (without the quotes).</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>To extract the first name for each artist from the full_name column using a combination of the SUBSTR() and STRPOS() functions and to name the calculated column as artist_first_name, you can use the following SQL statement:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, <span class="fu">SUBSTR</span>(full_name, <span class="dv">1</span>, STRPOS(full_name, <span class="st">' '</span>) <span class="op">-</span> <span class="dv">1</span>) <span class="kw">AS</span> artist_first_name</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist;</span></code></pre></div>
+<p>In this query, the STRPOS() function is used to find the position of the first space character in the full_name column. The SUBSTR() function is then used to extract the substring from the beginning of the full_name column up to the position of the first space character (effectively extracting the first name). The result is aliased as artist_first_name. The query will return the full_name of artists along with their extracted first name under the column name artist_first_name, using the specified combination of functions.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-36"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb8" data-block-id="1fg6dc"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, <span class="fu">SUBSTR</span>(full_name, <span class="dv">1</span>, STRPOS(full_name, <span class="st">' '</span>) <span class="op">-</span> <span class="dv">1</span>) <span class="kw">AS</span> artist_first_name</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist;</span></code></pre></div>
+<p data-block-id="qw8dsy">This is a significantly more complicated example. It demonstrates a couple of important elements of using functions. First, it demonstrates that a function result can be used as an argument for a different function. This is called "nesting" a function. Second, it also demonstrates that the result of a function may need to be adjusted to achieve the goal of the query.</p>
+<p data-block-id="dt2u8o">The SUBSTR function is used to extract the first name of the artists from the full_name column. Recall that the SUBSTR function requires three arguments: the text to parse, the position of the first character to extract, and the number of characters to extract. In this example, the first name begins in the first character of the full_name column. Therefore, the first argument for the SUBSTR function is full_name and the second argument (where to start extracting the text) is 1, or the first position in the full_name column.</p>
+<p data-block-id="nibot6">The number of characters to extract will be different for each artist, since the first name of each artist is different. The first name ends one character before the position of the first space (' ') in the full_name column for each artist. The STRPOS function is used to find the location of the space character (' '). The first argument of the STRPOS function is the text to search — in this case full_name. The second argument is the character to find, which is the space (' '). The result of the STRPOS function for each artist will be the location of the space character. This position must be adjusted by subtracting 1 character to reach the last character of the artists' first names. This is the third argument to the SUBSTR function (<code>STRPOS(full_name, ' ') - 1</code>).</p>
+<h2 data-number="10.4" id="date-and-time-manipulation-functions" data-block-id="phif5d"><span class="header-section-number">10.4</span> Date and Time Manipulation Functions</h2>
+<p data-block-id="5jfyio">Date and time functions are among the most useful SQL functions. Common date and time functions in PostgreSQL are shown on the following table:</p>
+<h4 data-number="10.4.0.1" id="commonly-used-date-and-time-functions" data-block-id="bjghk8"><span class="header-section-number">10.4.0.1</span> Commonly Used Date and Time Functions</h4>
+<div class="table" data-block-id="qarazm">
+<table>
+<colgroup>
+<col style="width: 32%">
+<col style="width: 41%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: center;">Function</th>
+<th>Argument(s)</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">CURRENT_DATE</td>
+<td>None</td>
+<td>Returns the current date.</td>
+</tr>
+<tr>
+<td style="text-align: center;">CURRENT_TIME</td>
+<td>None</td>
+<td>Returns the current time.</td>
+</tr>
+<tr>
+<td style="text-align: center;">NOW()</td>
+<td>None</td>
+<td>Returns the current date and time together (a timestamp).</td>
+</tr>
+<tr>
+<td style="text-align: center;">EXTRACT</td>
+<td>A date or time part (YEAR, MONTH, DAY, and so on) and a date/time value</td>
+<td>Extracts the specified part from a date/time value as a number.</td>
+</tr>
+<tr>
+<td style="text-align: center;">TO_CHAR</td>
+<td>A date/time value and a format string</td>
+<td>Converts a date/time value to text, formatted according to the format string.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p data-block-id="9mkl22">Notice that CURRENT_DATE and CURRENT_TIME are used without parentheses — they are treated more like keywords than ordinary functions.</p>
+<p data-block-id="ewhesf">The first example of using date and time functions is straightforward. Suppose you want to list the names of museums and the current date. Name the date column 'current_date' (without the quotes). You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement to list the museums and today's date. Name the date column 'current_date' (without the quotes)." data-block-id="0yzf2w">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement to list the museums and today's date. Name the date column 'current_date' (without the quotes).</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>To list the museums along with today's date and name the date column as 'current_date', you can use the following SQL statement:</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> name, <span class="fu">CURRENT_DATE</span> <span class="kw">AS</span> <span class="fu">current_date</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> museum;</span></code></pre></div>
+<p>CURRENT_DATE returns today's date, and it's aliased as current_date. The query will return the names of museums along with today's date under the column name current_date.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-37"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb10" data-block-id="n5sns6"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> name, <span class="fu">CURRENT_DATE</span> <span class="kw">AS</span> <span class="fu">current_date</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> museum;</span></code></pre></div>
+<p data-block-id="ahsfns">This query lists the name of museums. It also includes the calculated field current_date, which used CURRENT_DATE to return the current date. Notice that the value for current_date is the same for each row of the query result. CURRENT_TIME works in a similar manner and returns the current time, and NOW() returns both the date and time together as a single timestamp value.</p>
+<p data-block-id="f4f319">The next example is trickier. Suppose you want to list the names of museums and the year of the current date. Name the date column 'current_year' (without the quotes). You will use the EXTRACT function for this query. You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement to list the museums and the year part of today's date. Use the EXTRACT function. Name the date column 'current_year' (without the quotes)." data-block-id="8e9txr">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement to list the museums and the year part of today's date. Use the EXTRACT function. Name the date column 'current_year' (without the quotes).</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>To list the museums along with the year part of today's date using the EXTRACT function and name the date column as 'current_year', you can use the following SQL statement:</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> name, <span class="fu">EXTRACT</span>(<span class="dt">YEAR</span> <span class="kw">FROM</span> <span class="fu">CURRENT_DATE</span>) <span class="kw">AS</span> current_year</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> museum;</span></code></pre></div>
+<p>In this query, the SELECT clause selects the name column from the museum table. EXTRACT(YEAR FROM CURRENT_DATE) pulls just the year part out of today's date, and it's aliased as current_year. The query will return the names of museums along with the year part of today's date under the column name current_year.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-38"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb12" data-block-id="tuzalo"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> name, <span class="fu">EXTRACT</span>(<span class="dt">YEAR</span> <span class="kw">FROM</span> <span class="fu">CURRENT_DATE</span>) <span class="kw">AS</span> current_year</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> museum;</span></code></pre></div>
+<p data-block-id="cu7upd">This query lists the name of museums. It also includes the calculated field current_year. The calculated field uses the EXTRACT function. EXTRACT takes two things: the part of the date/time value you want (here, YEAR) and the date/time value to pull it from (here, CURRENT_DATE), separated by the keyword FROM rather than a comma. The calculated field will calculate the current year (the year part of the current date). If you needed a specific display format instead of a plain number — say, a date formatted as "March 2026" — you would reach for TO_CHAR instead, for example <code>TO_CHAR(CURRENT_DATE, 'Month YYYY')</code>.</p>
+<h2 data-number="10.5" id="numeric-manipulation-functions" data-block-id="58co6n"><span class="header-section-number">10.5</span> Numeric Manipulation Functions</h2>
+<p data-block-id="vdkaz5">Numeric functions are used to perform calculations on numbers that are more complicated than simple arithmetic. Unlike the text and date and time manipulation functions, these functions tend to be supported by most DBMS. The table below contains some example numeric functions.</p>
+<h4 data-number="10.5.0.1" id="commonly-used-numeric-manipulation-functions" data-block-id="9unell"><span class="header-section-number">10.5.0.1</span> Commonly Used Numeric Manipulation Functions</h4>
+<div class="table" data-block-id="7kx53b">
+<table>
+<colgroup>
+<col style="width: 32%">
+<col style="width: 41%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: center;">Function</th>
+<th>Argument(s)</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">ABS()</td>
+<td>A number</td>
+<td>Returns the distance of the number from zero (absolute value)</td>
+</tr>
+<tr>
+<td style="text-align: center;">SQRT()</td>
+<td>A number</td>
+<td>Returns the square root of the number</td>
+</tr>
+<tr>
+<td style="text-align: center;">PI()</td>
+<td>None</td>
+<td>Returns the value of PI</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p data-block-id="g0g300">Most numeric functions require numbers as arguments since they perform mathematical calculations. Some, like the PI function, return a known constant. Functions like PI are often used as part of a larger calculation. There are dozens of numeric functions implemented in most DBMS.</p>
+<p data-block-id="3tmhvz">Suppose you want to calculate the approximate age of each artist at their death. This can be calculated as the difference between the birth and death value in the artist table. If you subtract the death year from the birth year, you will end up with a negative number. Use the ABS function to take the absolute value of this calculation. Name the calculated column 'age_at_death' (without the quotes). You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write an SQL statement to list the artists and the absolute value of their birth minus their death. Name the date column 'age_at_death' (without the quotes)." data-block-id="rnlqzn">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write an SQL statement to list the artists and the absolute value of their birth minus their death. Name the date column 'age_at_death' (without the quotes).</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>To list the artists along with the absolute value of their birth year minus their death year, and name the calculated column as 'age_at_death', you can use the following SQL statement:</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, <span class="fu">ABS</span>(birth <span class="op">-</span> death) <span class="kw">AS</span> age_at_death</span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist;</span></code></pre></div>
+<p>In this query, the SELECT clause selects the full_name column from the artist table. The ABS(birth - death) calculates the absolute value of the difference between the birth and death years, and it's aliased as age_at_death. The query will return the names of artists along with the calculated absolute difference between their birth and death years under the column name age_at_death.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-39"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb14" data-block-id="d9ht6x"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, <span class="fu">ABS</span>(birth <span class="op">-</span> death) <span class="kw">AS</span> age_at_death</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist;</span></code></pre></div>
+<p data-block-id="12t2hl">This query demonstrates the use of the ABS function. Admittedly, you would not subtract the larger number death from birth to calculate the approximate age at birth. Notice that birth - death will produce a negative number. The ABS function calculates and returns the absolute value of each calculation.</p>
+<h2 data-number="10.6" id="summary" data-block-id="cfslpl"><span class="header-section-number">10.6</span> Summary</h2>
+<p data-block-id="1dy88p">Functions are useful and can be used to perform calculations for each row of a query result and across the rows of a query result. This lesson described how to perform scalar calculations, or calculations on each row of the query results. It discussed how to use functions to manipulate text, dates and times, and numeric values. Unfortunately, not all DBMS implement these calculations the same way. Consult the documentation of your DBMS to learn which functions are supported.</p>
+</div>
+</div>
+</body>
+</html>

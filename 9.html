@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>SQL and Database Management</title>
+<!-- external libraries -->
+<script src="https://unpkg.com/turndown/dist/turndown.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/vanjs-org/van/public/van-1.6.1.nomodule.min.js" type="text/javascript"></script>
+<!-- font links -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet"/>
+<!-- button icon -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/>
+<link rel="stylesheet" href="https://availabooks.org/dev/css.css"/>
+<script src="https://availabooks.org/dev/reader-store.js" defer></script>
+<script src="https://availabooks.org/dev/synced-storage.js" defer></script>
+<script src="https://availabooks.org/dev/notes-store.js" defer></script>
+<script src="https://availabooks.org/dev/save-status.js" defer></script>
+<script src="https://availabooks.org/dev/page-volume.js" defer></script>
+<script src="https://availabooks.org/dev/system.js" defer></script>
+<script src="https://availabooks.org/dev/websql.js" defer></script>
+<script src="https://availabooks.org/dev/feedback.js" defer></script>
+<script src="https://availabooks.org/dev/annotations-anchor.js" defer></script>
+<script src="https://availabooks.org/dev/annotations.js" defer></script>
+<script type="text/javascript">
+	// `|| location.origin` matters even though https://availabooks.org is
+	// usually "" (root-relative, see the <head> comment above): several
+	// frozen tools/system-files modules (assessment.js, sql.js) branch on
+	// `window.SYSTEM_FILES_BASE` being *truthy* to decide "are we
+	// Cloudflare-hosted at all" before building their own lazy-load URLs —
+	// an empty string would read as false and misroute them into decommissioned
+	// Blogger-JSONP code. This keeps the static tags above root-relative
+	// (fast, no extra hop) while still giving those modules a real,
+	// always-truthy origin to build their own dev-relative
+	// URLs from.
+	const SYSTEM_FILES_BASE = "https://availabooks.org" || location.origin
+	const SYSTEM_VERSION = "dev"
+	// Mirrored onto window so other system modules (sql.js, assessment.js,
+	// etc.) can still build SYSTEM_FILES_BASE/SYSTEM_VERSION-relative URLs
+	// for scripts they only decide to lazily load once the page is already
+	// running (e.g. sql-grader.js).
+	window.SYSTEM_FILES_BASE = SYSTEM_FILES_BASE
+	window.SYSTEM_VERSION = SYSTEM_VERSION
+
+    function loadCrossOrigin(src){
+        const script = document.createElement("script");
+        script.src = src
+        document.head.appendChild(script);
+    }
+
+    // Still needed: other frozen system modules (sql.js, websql.js,
+    // assessment.js) make their own independent Blogger JSONP calls with
+    // &callback=loadCode — this isn't dead code just because our own
+    // system.js/css.css loading stopped using it.
+    function loadCode(x){
+      injectJs(x.feed.entry[0].content.$t)
+    }
+
+    function injectJs(code){
+      const s = document.createElement(`script`)
+      s.replaceChildren(code)
+      document.head.appendChild(s)
+    }
+
+    function loadBook() {
+      // Unlike Blogger, this page's own origin serves book.json as a plain
+      // static JSON asset (see staticSite.js's buildBookJson) — no feed
+      // shape to unwrap, just fetch and hand it to initialize(). Relative
+      // (not root-relative) so it still resolves correctly when served
+      // under a path prefix (e.g. availabooks.org/js/).
+      fetch('book.json')
+        .then((response) => response.json())
+        .then((bookInfo) => initialize(bookInfo));
+    }
+  </script>
+<meta name="availabooks-clip-base" content="audio/">
+</head>
+<body>
+<div id="msg-galley"></div>
+<div class="index-boxnbt">
+<header class="entry-header" style="display:flex;align-items:center;justify-content:space-between;">
+<button type="button" class="material-symbols-outlined menu-button open-menu-button" onclick="showMenu()" aria-label="Contents and tools" aria-controls="menu" aria-expanded="false">menu</button>
+<h1 class="post-title entry-title" itemprop="headline"><span id='title'>Creating Calculated Fields</span></h1>
+<button type="button" class="material-symbols-outlined menu-button login-button" onclick="handleLogin()" title="Log in" aria-label="Log in" aria-expanded="false">person</button>
+</header>
+<div id="menu" role="dialog" aria-label="Contents and tools" hidden></div>
+<div class="post-body entry-content" data-pagefind-body><h1 data-pagefind-meta="title" data-block-id="xmil2v">Chapter 9: Creating Calculated Fields</h1><div class="learning" data-block-id="gbhcuy">
+<p>Learning Objectives</p>
+<div class="objectives">
+<ol type="1">
+<li>Create calculated fields to perform simple mathematical calculations in a query.</li>
+<li>Use aliases to name calculated fields.</li>
+<li>Use calculated fields to manipulate text.</li>
+</ol>
+</div>
+</div>
+<h2 data-number="9.1" id="understanding-calculated-fields" data-block-id="i3tma5"><span class="header-section-number">9.1</span> Understanding Calculated Fields</h2>
+<p data-block-id="17srxq">Often the data that you need is not stored in the database in the precise way that you need it. When this is the case, you can choose to manipulate the data when you retrieve it with a query or you can choose to make the changes you need in a separate application. In this lesson you will learn how to use calculated fields to manipulate data using a query. Here are some reasons why you might choose to manipulate data when you retrieve it in a query.</p>
+<ul>
+<li data-block-id="j63k8i">You need to perform some arithmetic on the value in a database table. For example, the database might store when a customer starts and finishes using a service and you need to know how much time the customer used the service for billing purposes. To determine this, you would need to take the difference between the starting and ending times.</li>
+<li data-block-id="ltugt0">You may need to combine data from multiple columns in a database table. For example, the customer's first and last names may be stored in different columns, but you need their full name combined together.</li>
+</ul>
+<p data-block-id="o2qghr">In both of these cases, you could use a calculated field to perform the needed manipulation. A calculated field is a column that is created by the query when it is executed. Because of this, it appears in the query result, but it is not stored in the database table. This has an important benefit. If any of the underlying data were to change, the calculated field would be refreshed when the query is executed again.</p>
+<div class="term" data-block-id="cwwo0o">
+<blockquote>
+<p><strong>Calculated Field</strong> — A column in a query result that contains the results of an algorithm used to manipulate the data stored in the database.</p>
+</blockquote>
+</div>
+<p data-block-id="kq0qrd">A calculated field is used as part of the SELECT clause of the SQL statement. Any of the columns in the database table outlined in the FROM clause can be used as part of a calculated field, even if the column is not used elsewhere in the SELECT clause. You can have as many calculated fields in a query as you need.</p>
+<div class="note" data-block-id="6vdp6p">
+<blockquote>
+<p><strong>Fields and Columns.</strong> Often the terms 'column' and 'field' are used interchangeably. Technically, column refers to the values that are stored in the database and a field is calculated and appears only in the query result. You will likely find even the most experienced SQL programmers will refer to both as columns or fields.</p>
+</blockquote>
+</div>
+<p data-block-id="n2ej0h">There are a couple of important things to keep in mind about calculated fields. First, calculated fields are performed on every row of the query result. This means that you will have a separate value for each row of the calculated field based on the other values in that row. You will learn how to create calculations across the rows of a query result in a later lesson. Second, because the SELECT clause is executed before the ORDER BY clause, you can sort the query result by the values in the calculated field. Third, you can manipulate a query result in a separate application, but it is often easier to use a calculated field in the query to do so.</p>
+<h2 data-number="9.2" id="performing-mathematical-calculations" data-block-id="pm1ob1"><span class="header-section-number">9.2</span> Performing Mathematical Calculations</h2>
+<p data-block-id="2jxfkm">Calculated fields can be used to perform arithmetic on the values in database tables. You can use the standard mathematical operations below in your calculations. When using multiple operators, the standard order of operations applies (multiplication and division will be completed before addition and subtraction). You can also use parentheses to ensure different ordering of calculations. Calculated fields can use the values from a single column or multiple columns at the same time.</p>
+<h4 data-number="9.2.0.1" id="mathematical-operators-used-in-sql" data-block-id="xvg5u2"><span class="header-section-number">9.2.0.1</span> Mathematical Operators Used in SQL</h4>
+<div class="table" data-block-id="6wd4rj">
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Operator</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><code>+</code></td>
+<td>Addition</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>-</code></td>
+<td>Subtraction</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>*</code></td>
+<td>Multiplication</td>
+</tr>
+<tr>
+<td style="text-align: center;"><code>/</code></td>
+<td>Division</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p data-block-id="5kinxq">Suppose you want to list the artists and calculate the age of each at their death. This can be calculated as the difference between their birth year and their death year (of course this is not necessarily their exact age as an artist may die before their birthday in the year of their death). You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write an SQL statement to list the artists and the difference between their death and birth." data-block-id="oui80d">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write an SQL statement to list the artists and the difference between their death and birth.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>To list the artists and the difference between their death and birth, you can use the following SQL statement:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, (death <span class="op">-</span> birth) <span class="kw">AS</span> age_difference</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist;</span></code></pre></div>
+<p>This query selects the full_name column from the artist table and calculates the difference between the death and birth columns using (death - birth). The calculated difference is aliased as age_difference. The result will show the names of artists and the calculated age difference between their death and birth.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-31"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb2" data-block-id="e2okj5"><pre class="sourceCode sql websql data-art"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, (death <span class="op">-</span> birth) <span class="kw">AS</span> age_difference</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist;</span></code></pre></div>
+<p data-block-id="papu08">Notice that the arithmetic in this calculated field involves two columns from the artist table. The calculated field subtracts the birth year from the death year. You will also notice some additional syntax after the calculation. This is used to assign an alias, or name, to the calculated field. This will be discussed in the next section. The resulting calculation approximates the artists' age at their death. Notice that the calculation is completed separately for each artist.</p>
+<h2 data-number="9.3" id="using-aliases" data-block-id="6pt730"><span class="header-section-number">9.3</span> Using Aliases</h2>
+<p data-block-id="2ij9lc">Since a calculated field manipulates the data in one or more columns of the database table, it is unclear what the name of the column should be. Often the DBMS will return the calculated values without a column name. If all you need is to see the calculated values, this is not a big deal. If you want to sort the query results by the calculated values or use them in a different application, you will need to create a name for the calculated column.</p>
+<p data-block-id="0skrhu">SQL allows you to create an alias, or a column name, for the calculated field. The syntax for creating an alias to a column involves adding the keyword AS followed by the name you'd like to use for the column. In the above example, the calculated field could be named "age" using this syntax.</p>
+<div class="sourceCode" id="cb3" data-block-id="h9b8vq"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, death <span class="op">-</span> birth <span class="kw">AS</span> age</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> age;</span></code></pre></div>
+<p data-block-id="brpbpo">Notice the syntax of the SELECT clause. The calculated field is followed by the keyword AS and the alias, "age". Notice that the alias age is also used to sort the query result. Because the ORDER BY clause processes after the SELECT clause, the name age can be used to define the sort column for the ORDER BY clause. The query results will be sorted by the age of the artists from the youngest to the oldest.</p>
+<div class="term" data-block-id="7r7x11">
+<blockquote>
+<p><strong>Alias</strong> — An alias is used to specify the name of a database column.</p>
+</blockquote>
+</div>
+<p data-block-id="tpvqn5">There are a few things to keep in mind about using aliases.</p>
+<ol type="1">
+<li data-block-id="lt6c7z">Using aliases is optional for calculated fields, but it is a best practice even if you don't need the calculated field to have a column name.</li>
+<li data-block-id="hgo5hd">Aliases can be a single word or multiple words. If an alias contains spaces, the entire alias must be enclosed in single quotes. Although it is possible, it is best practice to not use spaces in an alias.</li>
+<li data-block-id="yymjf1">You can use an alias to rename <em>any</em> column name, even a column that exists in the database table. If you create an alias for an existing column, the new name applies to the query. It won't change the name of the column in the underlying database table.</li>
+</ol>
+<h2 data-number="9.4" id="concatenating-fields" data-block-id="95jxoi"><span class="header-section-number">9.4</span> Concatenating Fields</h2>
+<p data-block-id="kdoltc">The term "calculated field" implies math. You've already seen how to use a calculated field to perform arithmetic on the numeric values in a query result. However, calculated fields can also be used to manipulate text. Perhaps the most common way to manipulate text involves joining text together into a single value. When you join text, you concatenate it.</p>
+<div class="term" data-block-id="n2w62v">
+<blockquote>
+<p><strong>Concatenate</strong> — Joining separate text values together into a single value.</p>
+</blockquote>
+</div>
+<p data-block-id="psyw66">To concatenate text into a single value, you use the double pipe "||" operator. To concatenate the text "Hello" and "World" together, the syntax would be: <code>'Hello' || ' ' || 'World'</code>. In this example, three text values are concatenated:</p>
+<ol type="1">
+<li data-block-id="r5y93h">The word "Hello"</li>
+<li data-block-id="9ojudb">a single space</li>
+<li data-block-id="ce4q04">The word "World"</li>
+</ol>
+<p data-block-id="odpjll">The result of the concatenation is "Hello World". You can also concatenate text values from columns in a database.</p>
+<p data-block-id="rzmn2c">Suppose you want to list the artists by concatenating the full name of the artist with their nationality in parentheses. You will use the alias artist_and_nationality for the calculated field. You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write an SQL statement that will work in your database platform that lists the artists concatenated with their nationality in parentheses. Name the column artist_and_nationality." data-block-id="uogd9f">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write an SQL statement that will work in your database platform that lists the artists concatenated with their nationality in parentheses. Name the column artist_and_nationality.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>Sure. Here's the SQL statement for your database platform that lists the artists concatenated with their nationality in parentheses, and names the column as artist_and_nationality:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name <span class="op">||</span> <span class="st">' ('</span> <span class="op">||</span> nationality <span class="op">||</span> <span class="st">')'</span> <span class="kw">as</span> artist_and_nationality</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist;</span></code></pre></div>
+<p>In your database platform, you can use the || operator for concatenation. The query will return a list of artists with their respective nationalities in the format "Full Name (Nationality)" under the column name artist_and_nationality.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-32"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb5" data-block-id="q7dp6u"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name <span class="op">||</span> <span class="st">' ('</span> <span class="op">||</span> nationality <span class="op">||</span> <span class="st">')'</span> <span class="kw">as</span> artist_and_nationality</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist;</span></code></pre></div>
+<p data-block-id="xomi06">The syntax for the concatenation may seem a little complicated. In this case, there are four different text values that are concatenated into a single value for each row. These are:</p>
+<ol type="1">
+<li data-block-id="uv5i5f"><strong>full_name:</strong> the value for the full name of the artist from the database table.</li>
+<li data-block-id="0v3216"><strong>' (':</strong> a literal (fixed) text value of a space and an open parenthesis.</li>
+<li data-block-id="r7l1fr"><strong>nationality:</strong> the value for the artists' nationality from the database table.</li>
+<li data-block-id="49gg1q"><strong>')':</strong> a literal text value of a close parenthesis.</li>
+</ol>
+<p data-block-id="z9mazk">Notice that each text element is concatenated using the double pipe "||" operator. The result of the calculated field is a single text value for each artist that contains the artists' full name followed by their nationality in parentheses. The calculated field is named artist_and_nationality using the keyword AS.</p>
+<div class="note" data-block-id="l8sxtd">
+<blockquote>
+<p><strong>Concatenation in PostgreSQL.</strong> PostgreSQL uses the double pipe "||" operator to concatenate text values. (If you ever work with a different DBMS, be aware that some — like SQL Server — use a "+" operator instead, and others use a function rather than an operator.) Using functions to manipulate data in a query will be discussed in the next lesson.</p>
+</blockquote>
+</div>
+<h2 data-number="9.5" id="summary" data-block-id="zk1ywo"><span class="header-section-number">9.5</span> Summary</h2>
+<p data-block-id="roidy3">In this lesson, you learned how to manipulate data in a query using calculated fields. Calculated fields can perform arithmetic or manipulate text. They are helpful, because the data may not be stored in the database in a way that it can be directly used to meet your needs. Using a calculated field alters the data in the query results, but does not affect the underlying data in the database table.</p>
+</div>
+</div>
+</body>
+</html>

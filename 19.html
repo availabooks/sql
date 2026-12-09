@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>SQL and Database Management</title>
+<!-- external libraries -->
+<script src="https://unpkg.com/turndown/dist/turndown.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/vanjs-org/van/public/van-1.6.1.nomodule.min.js" type="text/javascript"></script>
+<!-- font links -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet"/>
+<!-- button icon -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/>
+<link rel="stylesheet" href="https://availabooks.org/dev/css.css"/>
+<script src="https://availabooks.org/dev/reader-store.js" defer></script>
+<script src="https://availabooks.org/dev/synced-storage.js" defer></script>
+<script src="https://availabooks.org/dev/notes-store.js" defer></script>
+<script src="https://availabooks.org/dev/save-status.js" defer></script>
+<script src="https://availabooks.org/dev/page-volume.js" defer></script>
+<script src="https://availabooks.org/dev/system.js" defer></script>
+<script src="https://availabooks.org/dev/websql.js" defer></script>
+<script src="https://availabooks.org/dev/feedback.js" defer></script>
+<script src="https://availabooks.org/dev/annotations-anchor.js" defer></script>
+<script src="https://availabooks.org/dev/annotations.js" defer></script>
+<script type="text/javascript">
+	// `|| location.origin` matters even though https://availabooks.org is
+	// usually "" (root-relative, see the <head> comment above): several
+	// frozen tools/system-files modules (assessment.js, sql.js) branch on
+	// `window.SYSTEM_FILES_BASE` being *truthy* to decide "are we
+	// Cloudflare-hosted at all" before building their own lazy-load URLs —
+	// an empty string would read as false and misroute them into decommissioned
+	// Blogger-JSONP code. This keeps the static tags above root-relative
+	// (fast, no extra hop) while still giving those modules a real,
+	// always-truthy origin to build their own dev-relative
+	// URLs from.
+	const SYSTEM_FILES_BASE = "https://availabooks.org" || location.origin
+	const SYSTEM_VERSION = "dev"
+	// Mirrored onto window so other system modules (sql.js, assessment.js,
+	// etc.) can still build SYSTEM_FILES_BASE/SYSTEM_VERSION-relative URLs
+	// for scripts they only decide to lazily load once the page is already
+	// running (e.g. sql-grader.js).
+	window.SYSTEM_FILES_BASE = SYSTEM_FILES_BASE
+	window.SYSTEM_VERSION = SYSTEM_VERSION
+
+    function loadCrossOrigin(src){
+        const script = document.createElement("script");
+        script.src = src
+        document.head.appendChild(script);
+    }
+
+    // Still needed: other frozen system modules (sql.js, websql.js,
+    // assessment.js) make their own independent Blogger JSONP calls with
+    // &callback=loadCode — this isn't dead code just because our own
+    // system.js/css.css loading stopped using it.
+    function loadCode(x){
+      injectJs(x.feed.entry[0].content.$t)
+    }
+
+    function injectJs(code){
+      const s = document.createElement(`script`)
+      s.replaceChildren(code)
+      document.head.appendChild(s)
+    }
+
+    function loadBook() {
+      // Unlike Blogger, this page's own origin serves book.json as a plain
+      // static JSON asset (see staticSite.js's buildBookJson) — no feed
+      // shape to unwrap, just fetch and hand it to initialize(). Relative
+      // (not root-relative) so it still resolves correctly when served
+      // under a path prefix (e.g. availabooks.org/js/).
+      fetch('book.json')
+        .then((response) => response.json())
+        .then((bookInfo) => initialize(bookInfo));
+    }
+  </script>
+<meta name="availabooks-clip-base" content="audio/">
+</head>
+<body>
+<div id="msg-galley"></div>
+<div class="index-boxnbt">
+<header class="entry-header" style="display:flex;align-items:center;justify-content:space-between;">
+<button type="button" class="material-symbols-outlined menu-button open-menu-button" onclick="showMenu()" aria-label="Contents and tools" aria-controls="menu" aria-expanded="false">menu</button>
+<h1 class="post-title entry-title" itemprop="headline"><span id='title'>Inserting Data</span></h1>
+<button type="button" class="material-symbols-outlined menu-button login-button" onclick="handleLogin()" title="Log in" aria-label="Log in" aria-expanded="false">person</button>
+</header>
+<div id="menu" role="dialog" aria-label="Contents and tools" hidden></div>
+<div class="post-body entry-content" data-pagefind-body><h1 data-pagefind-meta="title" data-block-id="yiivs9">Chapter 19: Inserting Data</h1><div class="learning" data-block-id="w2akhf">
+<p>Learning Objectives</p>
+<div class="objectives">
+<ol type="1">
+<li>Describe the different ways the INSERT statement can be used.</li>
+<li>Insert a complete row into a table, both with and without an explicit column list.</li>
+<li>Insert a partial row into a table.</li>
+<li>Use INSERT SELECT to insert the results of a query into a table.</li>
+<li>Use CREATE TABLE AS SELECT (or SELECT INTO) to copy data into a new table.</li>
+</ol>
+</div>
+</div>
+<h2 data-number="19.1" id="understanding-data-insertion" data-block-id="ajbhdo"><span class="header-section-number">19.1</span> Understanding Data Insertion</h2>
+<p data-block-id="gl38cm">SELECT is undoubtedly the most frequently used SQL statement (which is why the last several lessons were dedicated to it). But there are three other frequently used SQL statements that you should learn. The first one is INSERT. (You'll get to the other two in the next lesson.)</p>
+<p data-block-id="4hi304">As its name suggests, INSERT is used to insert (add) rows to a database table. INSERT can be used in several ways:</p>
+<ul>
+<li data-block-id="tk0j2b">Inserting a single complete row</li>
+<li data-block-id="zc6xnl">Inserting a single partial row</li>
+<li data-block-id="j4l731">Inserting the results of a query</li>
+</ul>
+<p data-block-id="j0svzw">Let's now look at each of these.</p>
+<div class="tip" data-block-id="3c7zro">
+<blockquote>
+<p><strong>INSERT and System Security.</strong> Use of the INSERT statement might require special security privileges in client/server DBMSs. Before you attempt to use INSERT, make sure you have adequate security privileges to do so.</p>
+</blockquote>
+</div>
+<h2 data-number="19.2" id="inserting-complete-rows" data-block-id="w2xsz7"><span class="header-section-number">19.2</span> Inserting Complete Rows</h2>
+<p data-block-id="5bjepv">The simplest way to insert data into a table is to use the basic INSERT syntax, which requires that you specify the table name and the values to be inserted into the new row. Here is an example of this:</p>
+<div class="sourceCode" id="cb1" data-block-id="txt983"><pre class="sourceCode sql websql data-art"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">INSERT</span> <span class="kw">INTO</span> artist</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">VALUES</span> (<span class="dv">501</span>, <span class="st">'Elena Voss'</span>, <span class="st">'Elena'</span>, <span class="kw">NULL</span>, <span class="st">'Voss'</span>, <span class="st">'German'</span>, <span class="st">'Abstract'</span>, <span class="dv">1962</span>, <span class="kw">NULL</span>);</span></code></pre></div>
+<p data-block-id="mxpa75">The above example inserts a new artist into the artist table. The data to be stored in each table column is specified in the VALUES clause, and a value must be provided for every column. If a column has no value (for example, the middle_names and death columns above, since this artist has no recorded middle name and is still living), the NULL value should be used (assuming the table allows no value to be specified for that column). The columns must be populated in the order in which they appear in the table definition — in this case, artist_id, full_name, first_name, middle_names, last_name, nationality, style, birth, death.</p>
+<div class="tip" data-block-id="7kngda">
+<blockquote>
+<p><strong>The INTO Keyword.</strong> In some SQL implementations, the INTO keyword following INSERT is optional. However, it is good practice to provide this keyword even if it is not needed. Doing so will ensure that your SQL code is portable between DBMSs.</p>
+</blockquote>
+</div>
+<p data-block-id="djqrka">Although this syntax is indeed simple, it is not at all safe and should generally be avoided at all costs. The above SQL statement is highly dependent on the order in which the columns are defined in the table. It also depends on information about that order being readily available. Even if it is available, there is no guarantee that the columns will be in the exact same order the next time the table is reconstructed. Therefore, writing SQL statements that depend on specific column ordering is very unsafe. If you do so, something will inevitably break at some point.</p>
+<p data-block-id="jgxdur">The safer (and unfortunately more cumbersome) way to write the INSERT statement is as follows:</p>
+<div class="sourceCode" id="cb2" data-block-id="h2nggs"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">INSERT</span> <span class="kw">INTO</span> artist (artist_id, full_name, first_name, last_name, middle_names, style, nationality, birth, death)</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">VALUES</span> (<span class="dv">501</span>, <span class="st">'Elena Voss'</span>, <span class="st">'Elena'</span>, <span class="st">'Voss'</span>, <span class="kw">NULL</span>, <span class="st">'Abstract'</span>, <span class="st">'German'</span>, <span class="dv">1962</span>, <span class="kw">NULL</span>);</span></code></pre></div>
+<p data-block-id="jp148d">This example does the exact same thing as the previous INSERT statement, but this time the column names are explicitly stated in parentheses after the table name. When the row is inserted, the DBMS will match each item in the columns list with the appropriate value in the VALUES list. The first entry in VALUES corresponds to the first specified column name. The second value corresponds to the second column name, and so on.</p>
+<p data-block-id="n751ta">Because column names are provided, the VALUES must match the specified column names in the order in which they are specified, and not necessarily in the order that the columns appear in the actual table. The advantage of this is that, even if the table layout changes, the INSERT statement will still work correctly.</p>
+<div class="note" data-block-id="0wp3ta">
+<blockquote>
+<p><strong>Can't INSERT Same Record Twice.</strong> If you tried both versions of this example, you'll have discovered that the second generated an error because an artist with an artist_id of 501 already existed. As discussed in the lesson on understanding SQL, primary key values must be unique, and because artist_id is the primary key, the DBMS won't allow you to insert two rows with the same artist_id value. The same is true for the next example. To try the other INSERT statements, you'd need to delete the first row added (as will be shown in a later lesson). Or don't, because the row has been inserted and you can continue the lessons without deleting it.</p>
+</blockquote>
+</div>
+<p data-block-id="gxgrjm">The following INSERT statement populates all the row columns (just as before), but it does so in a different order. Because the column names are specified, the insertion will work correctly:</p>
+<div class="sourceCode" id="cb3" data-block-id="74ukci"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">INSERT</span> <span class="kw">INTO</span> artist (artist_id, middle_names, death, first_name, last_name, style, nationality, birth, full_name)</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">VALUES</span> (<span class="dv">501</span>, <span class="kw">NULL</span>, <span class="kw">NULL</span>, <span class="st">'Elena'</span>, <span class="st">'Voss'</span>, <span class="st">'Abstract'</span>, <span class="st">'German'</span>, <span class="dv">1962</span>, <span class="st">'Elena Voss'</span>);</span></code></pre></div>
+<div class="tip" data-block-id="jnacej">
+<blockquote>
+<p><strong>Always Use a Columns List.</strong> As a rule, never use INSERT without explicitly specifying the column list. This will greatly increase the probability that your SQL will continue to function in the event that table changes occur.</p>
+</blockquote>
+</div>
+<div class="caution" data-block-id="wksmnb">
+<blockquote>
+<p><strong>Use VALUES Carefully.</strong> Regardless of the INSERT syntax being used, the correct number of VALUES must be specified. If no column names are provided, a value must be present for every table column. If column names are provided, a value must be present for each listed column. If none is present, an error message will be generated, and the row will not be inserted.</p>
+</blockquote>
+</div>
+<h2 data-number="19.3" id="inserting-partial-rows" data-block-id="wnoi4m"><span class="header-section-number">19.3</span> Inserting Partial Rows</h2>
+<p data-block-id="s5btg5">As just explained, the recommended way to use INSERT is to explicitly specify table column names. Using this syntax, you can also omit columns. This means you provide values for only some columns, but not for others.</p>
+<p data-block-id="5zvv7z-2">Look at the following example:</p>
+<div class="sourceCode" id="cb4" data-block-id="dyoa81"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">INSERT</span> <span class="kw">INTO</span> artist (artist_id, first_name, last_name, style, nationality, birth)</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="kw">VALUES</span> (<span class="dv">501</span>, <span class="st">'Elena'</span>, <span class="st">'Voss'</span>, <span class="st">'Abstract'</span>, <span class="st">'German'</span>, <span class="dv">1962</span>);</span></code></pre></div>
+<p data-block-id="k8rzyd">In the examples given earlier in this lesson, values were not provided for three of the columns, full_name, middle_names, and death. This means there is no reason to include those columns in the INSERT statement. This INSERT statement, therefore, omits those three columns and their three corresponding values.</p>
+<div class="caution" data-block-id="t8gkod">
+<blockquote>
+<p><strong>Omitting Columns.</strong> You may omit columns from an INSERT operation if the table definition so allows. One of the following conditions must exist:</p>
+<ul>
+<li>The column is defined as allowing NULL values (no value at all).</li>
+<li>A default value is specified in the table definition. This means the default value will be used if no value is specified.</li>
+</ul>
+</blockquote>
+</div>
+<div class="caution" data-block-id="ynz3lx">
+<blockquote>
+<p><strong>Omitting Required Values.</strong> If you omit a value from a table that does not allow NULL values and does not have a default, the DBMS will generate an error message, and the row will not be inserted.</p>
+</blockquote>
+</div>
+<h2 data-number="19.4" id="inserting-retrieved-data" data-block-id="r9di8b"><span class="header-section-number">19.4</span> Inserting Retrieved Data</h2>
+<p data-block-id="o9jh0w">INSERT is usually used to add a row to a table using specified values. There is another form of INSERT that can be used to insert the result of a SELECT statement into a table. This is known as INSERT SELECT, and, as its name suggests, it is made up of an INSERT statement and a SELECT statement.</p>
+<p data-block-id="7pi46p">Suppose you want to merge a list of newly catalogued artists from a staging table into your artist table. Instead of reading one row at a time and inserting it with INSERT, you can do the following:</p>
+<div class="sourceCode" id="cb5" data-block-id="6met90"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">INSERT</span> <span class="kw">INTO</span> artist (artist_id, full_name, first_name, last_name, middle_names, style, nationality, birth, death)</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> artist_id, full_name, first_name, last_name, middle_names, style, nationality, birth, death</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> new_artists;</span></code></pre></div>
+<div class="note" data-block-id="oawfvo">
+<blockquote>
+<p><strong>Instructions Needed for the Next Example.</strong> The following example imports data from a table named new_artists into the artist table. To try this example, create and populate the new_artists table first. The format of the new_artists table should match the artist table described earlier in this book. When populating new_artists, be sure not to use artist_id values that were already used in artist. (The subsequent INSERT operation fails if primary key values are duplicated.)</p>
+</blockquote>
+</div>
+<p data-block-id="og6wx2">This example uses INSERT SELECT to import all the data from new_artists into artist. Instead of listing the VALUES to be inserted, the SELECT statement retrieves them from new_artists. Each column in the SELECT corresponds to a column in the specified columns list. How many rows will this statement insert? That depends on how many rows are in the new_artists table. If the table is empty, no rows will be inserted (and no error will be generated because the operation is still valid). If the table does, in fact, contain data, all that data will be inserted into artist.</p>
+<div class="tip" data-block-id="8ipb2q">
+<blockquote>
+<p><strong>Column Names in INSERT SELECT.</strong> This example uses the same column names in both the INSERT and SELECT statements for simplicity's sake. But there is no requirement that the column names match. In fact, the DBMS does not even pay attention to the column names returned by the SELECT. Rather, the column position is used, so the first column in the SELECT statement (regardless of its name) will be used to populate the first specified table column, and so on.</p>
+</blockquote>
+</div>
+<p data-block-id="i8c9el">The SELECT statement used in an INSERT SELECT can include a WHERE clause to filter the data to be inserted.</p>
+<div class="tip" data-block-id="n9iwwy">
+<blockquote>
+<p><strong>Inserting Multiple Rows.</strong> INSERT usually inserts only a single row. To insert multiple rows, you must execute multiple INSERT statements. The exception to this rule is INSERT SELECT, which can be used to insert multiple rows with a single statement; whatever the SELECT statement returns will be inserted by the INSERT.</p>
+</blockquote>
+</div>
+<h2 data-number="19.5" id="copying-from-one-table-to-another" data-block-id="duzeu0"><span class="header-section-number">19.5</span> Copying from One Table to Another</h2>
+<p data-block-id="a1eqen">There is another form of data insertion that does not use the INSERT statement at all. To copy the contents of a table into a brand new table (one that is created on the fly), you can use CREATE TABLE AS SELECT.</p>
+<p data-block-id="y5ekeg">Unlike INSERT SELECT, which appends data to an existing table, CREATE TABLE AS SELECT copies data into a new table (creating that table in the process — it will fail if a table by that name already exists).</p>
+<p data-block-id="psstue">The following example demonstrates the use of CREATE TABLE AS SELECT:</p>
+<div class="sourceCode" id="cb6" data-block-id="v3ycvm"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">TABLE</span> artist_copy <span class="kw">AS</span> <span class="kw">SELECT</span> <span class="op">*</span> <span class="kw">FROM</span> artist;</span></code></pre></div>
+<p data-block-id="qx3pob">PostgreSQL also supports an alternate, older syntax that accomplishes the same thing:</p>
+<div class="sourceCode" id="cb7" data-block-id="jex4p6"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="op">*</span> <span class="kw">INTO</span> artist_copy <span class="kw">FROM</span> artist;</span></code></pre></div>
+<p data-block-id="qjakwu">Either statement creates a new table named artist_copy and copies the entire contents of the artist table into it. Because SELECT * was used, every column in the artist table will be created (and populated) in the artist_copy table. To copy only a subset of the available columns, you can specify explicit column names instead of the * wildcard character. Between the two, CREATE TABLE AS SELECT is generally preferred, since its intent (creating a table) is obvious from the first keyword — SELECT INTO reads like an ordinary query until you notice the INTO clause. SELECT INTO also means something different when used inside a PL/pgSQL function or procedure (there, it assigns a query's result into a variable, as you saw in the lesson on cursors), which is one more reason CREATE TABLE AS SELECT is the safer habit to default to.</p>
+<p data-block-id="g2w71u">Here are some things to consider when using either form:</p>
+<ul>
+<li data-block-id="eiv8jm">Any SELECT options and clauses may be used, including WHERE and GROUP BY.</li>
+<li data-block-id="g1v8qs">Joins may be used to insert data from multiple tables.</li>
+<li data-block-id="mou8rp">Data may only be inserted into a single table regardless of how many tables the data was retrieved from.</li>
+</ul>
+<div class="tip" data-block-id="jdo545">
+<blockquote>
+<p><strong>Making Copies of Tables.</strong> The technique described here is a great way to make copies of tables before experimenting with new SQL statements. By making a copy first, you'll be able to test your SQL on that copy instead of on live data.</p>
+</blockquote>
+</div>
+<div class="note" data-block-id="gh6vwl">
+<blockquote>
+<p><strong>More Examples.</strong> Looking for more examples of INSERT usage? Experiment with the artist, work, museum, subject, and museum_hours tables introduced throughout this book.</p>
+</blockquote>
+</div>
+<h2 data-number="19.6" id="summary" data-block-id="m2201s"><span class="header-section-number">19.6</span> Summary</h2>
+<p data-block-id="0kivsw">In this lesson, you learned how to insert rows into a database table using INSERT. You learned several ways to use INSERT and why explicit column specification is preferred. You also learned how to use INSERT SELECT to import rows from another table and how to use SELECT INTO to export rows to a new table. In the next lesson, you'll learn how to use UPDATE and DELETE to further manipulate table data.</p>
+</div>
+</div>
+</body>
+</html>

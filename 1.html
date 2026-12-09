@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>SQL and Database Management</title>
+<!-- external libraries -->
+<script src="https://unpkg.com/turndown/dist/turndown.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/vanjs-org/van/public/van-1.6.1.nomodule.min.js" type="text/javascript"></script>
+<!-- font links -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet"/>
+<!-- button icon -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/>
+<link rel="stylesheet" href="https://availabooks.org/dev/css.css"/>
+<script src="https://availabooks.org/dev/reader-store.js" defer></script>
+<script src="https://availabooks.org/dev/synced-storage.js" defer></script>
+<script src="https://availabooks.org/dev/notes-store.js" defer></script>
+<script src="https://availabooks.org/dev/save-status.js" defer></script>
+<script src="https://availabooks.org/dev/page-volume.js" defer></script>
+<script src="https://availabooks.org/dev/system.js" defer></script>
+<script src="https://availabooks.org/dev/websql.js" defer></script>
+<script src="https://availabooks.org/dev/feedback.js" defer></script>
+<script src="https://availabooks.org/dev/annotations-anchor.js" defer></script>
+<script src="https://availabooks.org/dev/annotations.js" defer></script>
+<script type="text/javascript">
+	// `|| location.origin` matters even though https://availabooks.org is
+	// usually "" (root-relative, see the <head> comment above): several
+	// frozen tools/system-files modules (assessment.js, sql.js) branch on
+	// `window.SYSTEM_FILES_BASE` being *truthy* to decide "are we
+	// Cloudflare-hosted at all" before building their own lazy-load URLs —
+	// an empty string would read as false and misroute them into decommissioned
+	// Blogger-JSONP code. This keeps the static tags above root-relative
+	// (fast, no extra hop) while still giving those modules a real,
+	// always-truthy origin to build their own dev-relative
+	// URLs from.
+	const SYSTEM_FILES_BASE = "https://availabooks.org" || location.origin
+	const SYSTEM_VERSION = "dev"
+	// Mirrored onto window so other system modules (sql.js, assessment.js,
+	// etc.) can still build SYSTEM_FILES_BASE/SYSTEM_VERSION-relative URLs
+	// for scripts they only decide to lazily load once the page is already
+	// running (e.g. sql-grader.js).
+	window.SYSTEM_FILES_BASE = SYSTEM_FILES_BASE
+	window.SYSTEM_VERSION = SYSTEM_VERSION
+
+    function loadCrossOrigin(src){
+        const script = document.createElement("script");
+        script.src = src
+        document.head.appendChild(script);
+    }
+
+    // Still needed: other frozen system modules (sql.js, websql.js,
+    // assessment.js) make their own independent Blogger JSONP calls with
+    // &callback=loadCode — this isn't dead code just because our own
+    // system.js/css.css loading stopped using it.
+    function loadCode(x){
+      injectJs(x.feed.entry[0].content.$t)
+    }
+
+    function injectJs(code){
+      const s = document.createElement(`script`)
+      s.replaceChildren(code)
+      document.head.appendChild(s)
+    }
+
+    function loadBook() {
+      // Unlike Blogger, this page's own origin serves book.json as a plain
+      // static JSON asset (see staticSite.js's buildBookJson) — no feed
+      // shape to unwrap, just fetch and hand it to initialize(). Relative
+      // (not root-relative) so it still resolves correctly when served
+      // under a path prefix (e.g. availabooks.org/js/).
+      fetch('book.json')
+        .then((response) => response.json())
+        .then((bookInfo) => initialize(bookInfo));
+    }
+  </script>
+<meta name="availabooks-clip-base" content="audio/">
+</head>
+<body>
+<div id="msg-galley"></div>
+<div class="index-boxnbt">
+<header class="entry-header" style="display:flex;align-items:center;justify-content:space-between;">
+<button type="button" class="material-symbols-outlined menu-button open-menu-button" onclick="showMenu()" aria-label="Contents and tools" aria-controls="menu" aria-expanded="false">menu</button>
+<h1 class="post-title entry-title" itemprop="headline"><span id='title'>Introducing SQL</span></h1>
+<button type="button" class="material-symbols-outlined menu-button login-button" onclick="handleLogin()" title="Log in" aria-label="Log in" aria-expanded="false">person</button>
+</header>
+<div id="menu" role="dialog" aria-label="Contents and tools" hidden></div>
+<div class="post-body entry-content" data-pagefind-body><h1 data-pagefind-meta="title" data-block-id="e4e58p">Chapter 1: Introducing SQL</h1><div class="learning" data-block-id="mnh99n">
+<p>Learning Objectives</p>
+<div class="objectives">
+<ol type="1">
+<li>Describe why the ability to work with databases is valuable across professions.</li>
+<li>Describe the DBMS and features used throughout this book.</li>
+<li>Identify the different types of sidebars used in this book and what each one highlights.</li>
+</ol>
+</div>
+</div>
+<p data-block-id="cqrjq7">Databases and applications that rely on databases are used in all industries. They are used in small, medium, and large companies. Business people use databases to help with all types of business tasks from marketing to operations and accounting to human resources management. Developers and engineers use databases in the development of new products and computer applications. Legal, medical, and educational professionals use database systems. Truthfully, it would be difficult to find a profession that <em>does not</em> use database systems. Those who learn how to effectively interact with databases will have a significant advantage over those who do not.</p>
+<p data-block-id="1eifgq">Structured query language (SQL) is a popular and powerful tool for interacting with databases. It is relatively easy to learn. Additionally, it can be used with all of the major database systems.</p>
+<p data-block-id="ucqrh5">The lessons in this book are designed to teach SQL. They are targeted to beginners and assume no prior database knowledge. The set of lessons is also a comprehensive reference. It covers basic, intermediate and advanced SQL topics. They describe some principles of database design that will complement your understanding of SQL.</p>
+<h2 data-number="1.1" id="the-dbms-used-in-this-book" data-block-id="sfhphm"><span class="header-section-number">1.1</span> The DBMS Used in This Book &gt;&gt;:)</h2>
+<p data-block-id="9k09fv">The lessons in this set are written specifically for PostgreSQL, one of the most popular open-source relational database systems. Standard SQL is largely the same across different Database Management Systems (DBMS), but many features — functions, data types, and some syntax — vary from one DBMS to the next. Rather than try to cover every possible DBMS, this book focuses on PostgreSQL exclusively, so that every example can be shown precisely as you'd actually type it, with no "your DBMS may vary" caveats.</p>
+<h3 data-number="1.1.1" id="features-of-this-book" data-block-id="un4y51"><span class="header-section-number">1.1.1</span> Features of This Book</h3>
+<p data-block-id="a4qmgc">There are a number of examples, practice problem sets, and novel features in the lessons that will help you effectively learn SQL. These features include:</p>
+<p data-block-id="rwu9wo"><strong>Execute Live Queries in the Book</strong></p>
+<p data-block-id="e3mzwi">You will find a number of example SQL statements presented in each lesson. Each example is presented in a special query box that will allow you to execute the query syntax against a live database. An example of a query window is below. The window contains a visual depiction of the database to be queried and the syntax to be executed. When you click on the "Play" button, the query results will be displayed. Give it a try.</p>
+<div class="sourceCode" id="cb1" data-block-id="fb7i2s"><pre class="sourceCode sql websql data-art"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> name</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span>  museum;</span></code></pre></div>
+<div class="note" data-block-id="j44bea">
+<blockquote>
+<p>This example queries a database with five related tables: <code>artist</code>, <code>work</code>, <code>subject</code>, <code>museum</code>, and <code>museum_hours</code>. In the live version of this book, the query box above renders as an interactive editor with a visual schema diagram of those tables and a "Play" button that runs the query and shows the results. That interactive component still needs to be built for this platform — for now the query is shown as a plain code block.</p>
+</blockquote>
+</div>
+<p data-block-id="gdf0ve"><strong>Use Artificial Intelligence to Create SQL Syntax</strong></p>
+<p data-block-id="kk6vpp">You can configure the book to teach you how to effectively use artificial intelligence (AI) tools such as ChatGPT to help you to write SQL syntax. The examples in each lesson present an example chat session with an AI tool that ends with the tool generating SQL code. The lessons also describe how to evaluate SQL statements that are AI generated to determine if they will work for your needs. An example AI chat session used is below.</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement to list the names of museums" data-block-id="h2705j">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement to list the names of museums</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>To list the names of museums from a database, you would need to know the specific table and column where the museum names are stored. Assuming there is a table called "Museums" with a column named "Name," you can use the following SQL statement:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> Name</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> Museums;</span></code></pre></div>
+<p>This query selects the "Name" column from the "Museums" table and retrieves all the museum names. Replace "Museums" with the actual table name in your database to execute the query successfully.</p>
+</blockquote>
+</div>
+<p data-block-id="ikoikz"><strong>Receive Feedback on your Query Writing</strong></p>
+<p data-block-id="ygtwnk">You may choose to purchase example problem sets that will give you extra practice. These problem sets are scored by an automated grading system which provides immediate feedback on your queries. If you are using these lessons for a formal class, your scores and feedback can be forwarded to your instructor.</p>
+<p data-block-id="tmnaxd"><strong>Get Additional Help and Tips on Query Writing</strong></p>
+<p data-block-id="3yoea8">Scattered throughout the lessons, you will find information spotlighted in sidebars. There are six different types of sidebars that highlight different types of information. An example of each type of sidebar is below with a description of the type of information that will be highlighted in each.</p>
+<div class="note" data-tooltip="hello world" data-block-id="k10s7k">
+<blockquote>
+<p>Used to highlight interesting information that is related to the content presented in the lesson.</p>
+</blockquote>
+</div>
+<div class="tip" data-block-id="xg9xdy">
+<blockquote>
+<p>Used to highlight a suggested best practice or easier way to do things.</p>
+</blockquote>
+</div>
+<div class="term" data-block-id="lyhbsg">
+<blockquote>
+<p>Used to highlight a glossary term and its definition.</p>
+</blockquote>
+</div>
+<div class="caution" data-block-id="gjk1gs">
+<blockquote>
+<p>Used to highlight common mistakes or issues encountered by SQL programmers.</p>
+</blockquote>
+</div>
+<div class="review" data-block-id="cpw5et">
+<blockquote>
+<p>Used to highlight information that was presented in a prior lesson that is relevant to the current topic.</p>
+</blockquote>
+</div>
+</div>
+</div>
+</body>
+</html>

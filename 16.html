@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>SQL and Database Management</title>
+<!-- external libraries -->
+<script src="https://unpkg.com/turndown/dist/turndown.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/vanjs-org/van/public/van-1.6.1.nomodule.min.js" type="text/javascript"></script>
+<!-- font links -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet"/>
+<!-- button icon -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/>
+<link rel="stylesheet" href="https://availabooks.org/dev/css.css"/>
+<script src="https://availabooks.org/dev/reader-store.js" defer></script>
+<script src="https://availabooks.org/dev/synced-storage.js" defer></script>
+<script src="https://availabooks.org/dev/notes-store.js" defer></script>
+<script src="https://availabooks.org/dev/save-status.js" defer></script>
+<script src="https://availabooks.org/dev/page-volume.js" defer></script>
+<script src="https://availabooks.org/dev/system.js" defer></script>
+<script src="https://availabooks.org/dev/websql.js" defer></script>
+<script src="https://availabooks.org/dev/feedback.js" defer></script>
+<script src="https://availabooks.org/dev/annotations-anchor.js" defer></script>
+<script src="https://availabooks.org/dev/annotations.js" defer></script>
+<script type="text/javascript">
+	// `|| location.origin` matters even though https://availabooks.org is
+	// usually "" (root-relative, see the <head> comment above): several
+	// frozen tools/system-files modules (assessment.js, sql.js) branch on
+	// `window.SYSTEM_FILES_BASE` being *truthy* to decide "are we
+	// Cloudflare-hosted at all" before building their own lazy-load URLs —
+	// an empty string would read as false and misroute them into decommissioned
+	// Blogger-JSONP code. This keeps the static tags above root-relative
+	// (fast, no extra hop) while still giving those modules a real,
+	// always-truthy origin to build their own dev-relative
+	// URLs from.
+	const SYSTEM_FILES_BASE = "https://availabooks.org" || location.origin
+	const SYSTEM_VERSION = "dev"
+	// Mirrored onto window so other system modules (sql.js, assessment.js,
+	// etc.) can still build SYSTEM_FILES_BASE/SYSTEM_VERSION-relative URLs
+	// for scripts they only decide to lazily load once the page is already
+	// running (e.g. sql-grader.js).
+	window.SYSTEM_FILES_BASE = SYSTEM_FILES_BASE
+	window.SYSTEM_VERSION = SYSTEM_VERSION
+
+    function loadCrossOrigin(src){
+        const script = document.createElement("script");
+        script.src = src
+        document.head.appendChild(script);
+    }
+
+    // Still needed: other frozen system modules (sql.js, websql.js,
+    // assessment.js) make their own independent Blogger JSONP calls with
+    // &callback=loadCode — this isn't dead code just because our own
+    // system.js/css.css loading stopped using it.
+    function loadCode(x){
+      injectJs(x.feed.entry[0].content.$t)
+    }
+
+    function injectJs(code){
+      const s = document.createElement(`script`)
+      s.replaceChildren(code)
+      document.head.appendChild(s)
+    }
+
+    function loadBook() {
+      // Unlike Blogger, this page's own origin serves book.json as a plain
+      // static JSON asset (see staticSite.js's buildBookJson) — no feed
+      // shape to unwrap, just fetch and hand it to initialize(). Relative
+      // (not root-relative) so it still resolves correctly when served
+      // under a path prefix (e.g. availabooks.org/js/).
+      fetch('book.json')
+        .then((response) => response.json())
+        .then((bookInfo) => initialize(bookInfo));
+    }
+  </script>
+<meta name="availabooks-clip-base" content="audio/">
+</head>
+<body>
+<div id="msg-galley"></div>
+<div class="index-boxnbt">
+<header class="entry-header" style="display:flex;align-items:center;justify-content:space-between;">
+<button type="button" class="material-symbols-outlined menu-button open-menu-button" onclick="showMenu()" aria-label="Contents and tools" aria-controls="menu" aria-expanded="false">menu</button>
+<h1 class="post-title entry-title" itemprop="headline"><span id='title'>Advanced Joins</span></h1>
+<button type="button" class="material-symbols-outlined menu-button login-button" onclick="handleLogin()" title="Log in" aria-label="Log in" aria-expanded="false">person</button>
+</header>
+<div id="menu" role="dialog" aria-label="Contents and tools" hidden></div>
+<div class="post-body entry-content" data-pagefind-body><h1 data-pagefind-meta="title" data-block-id="uc8kuk">Chapter 16: Advanced Joins</h1><div class="learning" data-block-id="yrilzd">
+<p>Learning Objectives</p>
+<div class="objectives">
+<ol type="1">
+<li>Use table aliases to shorten SQL syntax and to reference the same table more than once in a query.</li>
+<li>Create a self join to relate a table to itself.</li>
+<li>Create a natural join that avoids returning duplicate columns.</li>
+<li>Create left, right, and full outer joins to include unmatched rows.</li>
+<li>Use aggregate functions together with joins.</li>
+</ol>
+</div>
+</div>
+<h2 data-number="16.1" id="using-table-aliases" data-block-id="mcbsdi"><span class="header-section-number">16.1</span> Using Table Aliases</h2>
+<p data-block-id="1o5d6y">Before we look at additional types of joins, we need to revisit aliases. Back in the lesson on creating calculated fields, you learned how to use aliases to refer to retrieved table columns. The syntax to alias a column looks like this:</p>
+<div class="sourceCode" id="cb1" data-block-id="fv4zfm"><pre class="sourceCode sql websql data-art"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">RTRIM</span>(name) <span class="op">||</span> <span class="st">' ('</span> <span class="op">||</span> <span class="fu">RTRIM</span>(city) <span class="op">||</span> <span class="st">')'</span> <span class="kw">AS</span> museum_title</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> museum</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> name;</span></code></pre></div>
+<p data-block-id="hcptxe">In addition to using aliases for column names and calculated fields, SQL also enables you to alias table names. There are two primary reasons to do this:</p>
+<ul>
+<li data-block-id="5grit2">To shorten the SQL syntax</li>
+<li data-block-id="llodsz">To enable multiple uses of the same table within a single SELECT statement</li>
+</ul>
+<p data-block-id="ctq050">Take a look at the following SELECT statement. It is basically the same statement as an example used in the previous lesson, but it has been modified to use aliases:</p>
+<div class="sourceCode" id="cb2" data-block-id="2tub8w"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist <span class="kw">AS</span> A, <span class="kw">work</span> <span class="kw">AS</span> W, subject <span class="kw">AS</span> S</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> A.artist_id <span class="op">=</span> W.artist_id</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="kw">AND</span> S.work_id <span class="op">=</span> W.work_id</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="kw">AND</span> S.subject <span class="op">=</span> <span class="st">'Portrait'</span>;</span></code></pre></div>
+<p data-block-id="ki0ga4">You'll notice that the three tables in the FROM clause all have aliases. <code>artist AS A</code> establishes A as an alias for artist, and so on. This approach enables you to use the abbreviated A instead of the full text artist. In this example, the table aliases were used only in the WHERE clause, but aliases are not limited to just WHERE. You can use aliases in the SELECT list, the ORDER BY clause, and in any other part of the statement as well.</p>
+<div class="tip" data-block-id="y8bfyd">
+<blockquote>
+<p><strong>AS Is Optional for Table Aliases.</strong> PostgreSQL allows you to drop the AS keyword when aliasing a table, so <code>artist A</code> works exactly the same as <code>artist AS A</code>. Most PostgreSQL style guides recommend keeping the AS anyway, since it makes it obvious at a glance that A is an alias and not, say, a typo.</p>
+</blockquote>
+</div>
+<p data-block-id="03mzvr">It is also worth noting that table aliases are only used during query execution. Unlike column aliases, table aliases are never returned to the client.</p>
+<h2 data-number="16.2" id="using-different-join-types" data-block-id="iqjh17"><span class="header-section-number">16.2</span> Using Different Join Types</h2>
+<p data-block-id="wnhy6c">Thus far you have used only simple joins known as inner joins or equijoins. You'll now take a look at three additional join types: the self join, the natural join, and the outer join.</p>
+<h2 data-number="16.3" id="self-joins" data-block-id="tgmu4g"><span class="header-section-number">16.3</span> Self Joins</h2>
+<p data-block-id="8fdkqh">As mentioned earlier, one of the primary reasons to use table aliases is to be able to refer to the same table more than once in a single SELECT statement. An example will demonstrate this.</p>
+<p data-block-id="v18paa">Suppose you wanted to identify all the artists who share a nationality with Claude Monet. This query requires that you first find out what nationality Claude Monet is and next which artists share that nationality. The following is one way to approach this problem:</p>
+<div class="sourceCode" id="cb3" data-block-id="16wnc8"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> artist_id, full_name, nationality</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> nationality <span class="op">=</span> (<span class="kw">SELECT</span> nationality</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>                     <span class="kw">FROM</span> artist</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>                     <span class="kw">WHERE</span> full_name <span class="op">=</span> <span class="st">'Claude Monet'</span>);</span></code></pre></div>
+<p data-block-id="hlzlrs">This first solution uses a subquery. The inner SELECT statement does a simple retrieval to return the nationality of Claude Monet. That nationality is the one used in the WHERE clause of the outer query so that all artists who share that nationality are retrieved. (You learned all about subqueries in the lesson on working with subqueries. Refer to that lesson for more information.)</p>
+<p data-block-id="g0gqbj">Now look at the same query using a join. You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement to list the artist_id, full_name, and nationality of every artist who shares a nationality with Claude Monet. Use a self join on the artist table instead of a subquery." data-block-id="p0gbpv">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement to list the artist_id, full_name, and nationality of every artist who shares a nationality with Claude Monet. Use a self join on the artist table instead of a subquery.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>Since you need to compare rows within the same table to each other, you join the artist table to itself using two different aliases. Here's the SQL statement:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> a1.artist_id, a1.full_name, a1.nationality</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist <span class="kw">AS</span> a1, artist <span class="kw">AS</span> a2</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> a1.nationality <span class="op">=</span> a2.nationality</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="kw">AND</span> a2.full_name <span class="op">=</span> <span class="st">'Claude Monet'</span>;</span></code></pre></div>
+<p>The a2 alias is used to find the row for Claude Monet and read off his nationality. The a1 alias is then matched to any row (including Monet's own) that shares that same nationality.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-58"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb5" data-block-id="2rqmaj"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> a1.artist_id, a1.full_name, a1.nationality</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist <span class="kw">AS</span> a1, artist <span class="kw">AS</span> a2</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> a1.nationality <span class="op">=</span> a2.nationality</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="kw">AND</span> a2.full_name <span class="op">=</span> <span class="st">'Claude Monet'</span>;</span></code></pre></div>
+<p data-block-id="yoh07x">The two tables needed in this query are actually the same table, and so the artist table appears in the FROM clause twice. Although this is perfectly legal, any references to table artist would be ambiguous because the DBMS does not know which artist table you are referring to.</p>
+<p data-block-id="n1xfgf">To resolve this problem, table aliases are used. The first occurrence of artist has an alias of a1, and the second has an alias of a2. Now those aliases can be used as table names. The SELECT statement, for example, uses the a1 prefix to explicitly state the full name of the desired columns. If it did not, the DBMS would return an error because there are two of each column named artist_id, full_name, and nationality. It cannot know which one you want. (Even though they are the same.) The WHERE clause first joins the tables and then filters the data by full_name in the second table to return only the wanted data.</p>
+<div class="tip" data-block-id="rgvdu7">
+<blockquote>
+<p><strong>Self Joins Instead of Subqueries.</strong> Self joins are often used to replace statements using subqueries that retrieve data from the same table as the outer statement. Although the end result is the same, many DBMSs process joins far more quickly than they do subqueries. It is usually worth experimenting with both to determine which performs better.</p>
+</blockquote>
+</div>
+<h2 data-number="16.4" id="natural-joins" data-block-id="dz5jyu"><span class="header-section-number">16.4</span> Natural Joins</h2>
+<p data-block-id="9btqqi">Whenever tables are joined, at least one column will appear in more than one table (the columns being used to create the join). Standard joins (the inner joins that you learned about in the last lesson) return all data, even multiple occurrences of the same column. A natural join simply eliminates those multiple occurrences so that only one of each column is returned.</p>
+<p data-block-id="mf10jn">How does it do this? The answer is it doesn't — you do it. A natural join is a join in which you select only columns that are unique. This is typically done using a wildcard (SELECT *) for one table and explicit subsets of the columns for all other tables. The following is an example:</p>
+<div class="sourceCode" id="cb6" data-block-id="t1nm7x"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> A.<span class="op">*</span>, W.work_id, W.name, W.style, S.subject</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist <span class="kw">AS</span> A, <span class="kw">work</span> <span class="kw">AS</span> W, subject <span class="kw">AS</span> S</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> A.artist_id <span class="op">=</span> W.artist_id</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="kw">AND</span> S.work_id <span class="op">=</span> W.work_id</span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="kw">AND</span> S.subject <span class="op">=</span> <span class="st">'Portrait'</span>;</span></code></pre></div>
+<p data-block-id="948wjp">In this example, a wildcard is used for the first table only. All other columns are explicitly listed so that no duplicate columns are retrieved (notice, for instance, that <code>W.artist_id</code> and <code>S.work_id</code> are left out of the column list, since <code>A.*</code> already includes artist_id and <code>W.work_id</code> is already listed). The truth is, every inner join you have created thus far is actually a natural join, and you will probably never need an inner join that is not a natural join.</p>
+<h2 data-number="16.5" id="outer-joins" data-block-id="z0505q"><span class="header-section-number">16.5</span> Outer Joins</h2>
+<p data-block-id="76kzdd">Most joins relate rows in one table with rows in another. But occasionally, you want to include rows that have no related rows. For example, you might use joins to accomplish the following tasks:</p>
+<ul>
+<li data-block-id="s7tbd3">Count how many works each artist has created, including artists who have yet to have a work catalogued.</li>
+<li data-block-id="uhqpdb">List all works with their subjects, including works that have not yet been assigned a subject.</li>
+<li data-block-id="97f07l">Calculate the average area of artwork, taking into account artists who have no works recorded at all.</li>
+</ul>
+<p data-block-id="hf4m52">In each of these examples, the join includes table rows that have no associated rows in the related table. This type of join is called an outer join.</p>
+<div class="caution" data-block-id="v80fc3">
+<blockquote>
+<p><strong>Syntax Differences.</strong> It is important to note that the syntax used to create an outer join can vary slightly among different SQL implementations. The various forms of syntax described in the following section cover most implementations, but refer to your DBMS documentation to verify its syntax before proceeding.</p>
+</blockquote>
+</div>
+<p data-block-id="51zp7r">The following SELECT statement is a simple inner join. It retrieves a list of all artists and their works:</p>
+<div class="sourceCode" id="cb7" data-block-id="amg59m"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> artist.full_name, <span class="kw">work</span>.name</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="kw">INNER</span> <span class="kw">JOIN</span> <span class="kw">work</span> <span class="kw">ON</span> artist.artist_id <span class="op">=</span> <span class="kw">work</span>.artist_id;</span></code></pre></div>
+<p data-block-id="p648hs">Outer join syntax is similar. To retrieve a list of all artists including those who have no works recorded, you can do the following:</p>
+<div class="sourceCode" id="cb8" data-block-id="ewzsdh"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> artist.full_name, <span class="kw">work</span>.name</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="kw">LEFT</span> <span class="kw">OUTER</span> <span class="kw">JOIN</span> <span class="kw">work</span> <span class="kw">ON</span> artist.artist_id <span class="op">=</span> <span class="kw">work</span>.artist_id;</span></code></pre></div>
+<p data-block-id="oxh01w">Like the inner join seen in the last lesson, this SELECT statement uses the keywords OUTER JOIN to specify the join type (instead of specifying it in the WHERE clause). But unlike inner joins, which relate rows in both tables, outer joins also include rows with no related rows. When using OUTER JOIN syntax, you must use the RIGHT or LEFT keywords to specify the table from which to include all rows (RIGHT for the one on the right of OUTER JOIN and LEFT for the one on the left). The previous example uses LEFT OUTER JOIN to select all the rows from the table on the left in the FROM clause (the artist table). To select all the rows from the table on the right, you use a RIGHT OUTER JOIN.</p>
+<div class="tip" data-block-id="7jpr1n">
+<blockquote>
+<p><strong>Outer Join Types.</strong> Remember that there are always two basic forms of outer joins — the left outer join and the right outer join. The only difference between them is the order of the tables that they are relating. In other words, a left outer join can be turned into a right outer join simply by reversing the order of the tables in the FROM or WHERE clause. As such, the two types of outer join can be used interchangeably, and the decision about which one is used is based purely on convenience.</p>
+</blockquote>
+</div>
+<p data-block-id="pv3syo">There is one other variant of the outer join, one that tends to be rarely used. The full outer join retrieves all rows from both tables and relates those that can be related. Unlike a left outer join or right outer join, which includes unrelated rows from a single table, the full outer join includes unrelated rows from both tables. The syntax for a full outer join is as follows:</p>
+<div class="sourceCode" id="cb9" data-block-id="ha1hhl"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> artist.full_name, <span class="kw">work</span>.name</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="kw">FULL</span> <span class="kw">OUTER</span> <span class="kw">JOIN</span> <span class="kw">work</span> <span class="kw">ON</span> artist.artist_id <span class="op">=</span> <span class="kw">work</span>.artist_id;</span></code></pre></div>
+<div class="note" data-block-id="nosd68">
+<blockquote>
+<p><strong>FULL OUTER JOIN Support.</strong> Not every DBMS supports FULL OUTER JOIN (MariaDB, MySQL, and SQLite, notably, do not). PostgreSQL does support it, so you can use the syntax above exactly as written.</p>
+</blockquote>
+</div>
+<h2 data-number="16.6" id="using-joins-with-aggregate-functions" data-block-id="ithauj"><span class="header-section-number">16.6</span> Using Joins with Aggregate Functions</h2>
+<p data-block-id="y279q1">As you learned in the lesson on summarizing data, aggregate functions are used to summarize data. Although all the examples of aggregate functions thus far only summarized data from a single table, these functions can also be used with joins.</p>
+<p data-block-id="6nbw0r">To demonstrate this, let's look at an example. You want to retrieve a list of all artists and the number of works that each has created. You can use a chat with an AI assistant to create the SELECT statement that will do this:</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement to list every artist_id along with the number of works each artist has created. Join the artist and work tables and use GROUP BY instead of a correlated subquery." data-block-id="868vto">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement to list every artist_id along with the number of works each artist has created. Join the artist and work tables and use GROUP BY instead of a correlated subquery.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>You can join artist to work and then group the results by artist_id, using COUNT() to tally the works in each group. Here's the SQL statement:</p>
+<div class="sourceCode" id="cb10"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> artist.artist_id, <span class="fu">COUNT</span>(<span class="kw">work</span>.work_id) <span class="kw">AS</span> num_works</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="kw">INNER</span> <span class="kw">JOIN</span> <span class="kw">work</span> <span class="kw">ON</span> artist.artist_id <span class="op">=</span> <span class="kw">work</span>.artist_id</span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> artist.artist_id;</span></code></pre></div>
+<p>The INNER JOIN relates each artist to their works. The GROUP BY clause then groups the joined rows by artist_id, and COUNT(work.work_id) counts how many work rows fall into each group.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-59"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb11" data-block-id="ub6t74"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> artist.artist_id, <span class="fu">COUNT</span>(<span class="kw">work</span>.work_id) <span class="kw">AS</span> num_works</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="kw">INNER</span> <span class="kw">JOIN</span> <span class="kw">work</span> <span class="kw">ON</span> artist.artist_id <span class="op">=</span> <span class="kw">work</span>.artist_id</span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> artist.artist_id;</span></code></pre></div>
+<p data-block-id="v5bcvn">This SELECT statement uses INNER JOIN to relate the artist and work tables to each other. The GROUP BY clause groups the data by artist, and so the function call <code>COUNT(work.work_id)</code> counts the number of works for each artist and returns it as num_works.</p>
+<p data-block-id="f0xbmw">Aggregate functions can be used just as easily with other join types. See the following example:</p>
+<div class="sourceCode" id="cb12" data-block-id="i4m8vp"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> artist.artist_id, <span class="fu">COUNT</span>(<span class="kw">work</span>.work_id) <span class="kw">AS</span> num_works</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="kw">LEFT</span> <span class="kw">OUTER</span> <span class="kw">JOIN</span> <span class="kw">work</span> <span class="kw">ON</span> artist.artist_id <span class="op">=</span> <span class="kw">work</span>.artist_id</span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="kw">GROUP</span> <span class="kw">BY</span> artist.artist_id;</span></code></pre></div>
+<p data-block-id="277bwn">This example uses a left outer join to include all artists, even those who have no works recorded in the work table. The results now include those artists, each shown with a num_works of 0, unlike when the INNER JOIN was used.</p>
+<h2 data-number="16.7" id="using-joins-and-join-conditions" data-block-id="1a63py"><span class="header-section-number">16.7</span> Using Joins and Join Conditions</h2>
+<p data-block-id="xm011r">Before wrapping up this two-lesson discussion on joins, it is worthwhile to summarize some key points regarding joins and their use:</p>
+<ul>
+<li data-block-id="2b0v3l">Pay careful attention to the type of join being used. More often than not, you'll want an inner join, but there are often valid uses for outer joins too.</li>
+<li data-block-id="wg0qmi">Check your DBMS documentation for the exact join syntax it supports. (Most DBMSs use one of the forms of syntax described in these two lessons.)</li>
+<li data-block-id="p7w15w">Make sure you use the correct join condition (regardless of the syntax being used), or you'll return incorrect data.</li>
+<li data-block-id="yoj7fx">Make sure you always provide a join condition, or you'll end up with the Cartesian product.</li>
+<li data-block-id="adpy4d">You may include multiple tables in a join and even have different join types for each. Although this is legal and often useful, make sure you test each join separately before testing them together. This will make troubleshooting far simpler.</li>
+</ul>
+<h2 data-number="16.8" id="summary" data-block-id="e0t2mr"><span class="header-section-number">16.8</span> Summary</h2>
+<p data-block-id="2n0gsd">This lesson was a continuation of the last lesson on joins. This lesson started by teaching you how and why to use aliases, and then continued with a discussion on different join types and various forms of syntax used with each. You also learned how to use aggregate functions with joins and some important do's and don'ts to keep in mind when working with joins.</p>
+</div>
+</div>
+</body>
+</html>

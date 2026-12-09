@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>SQL and Database Management</title>
+<!-- external libraries -->
+<script src="https://unpkg.com/turndown/dist/turndown.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/vanjs-org/van/public/van-1.6.1.nomodule.min.js" type="text/javascript"></script>
+<!-- font links -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet"/>
+<!-- button icon -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/>
+<link rel="stylesheet" href="https://availabooks.org/dev/css.css"/>
+<script src="https://availabooks.org/dev/reader-store.js" defer></script>
+<script src="https://availabooks.org/dev/synced-storage.js" defer></script>
+<script src="https://availabooks.org/dev/notes-store.js" defer></script>
+<script src="https://availabooks.org/dev/save-status.js" defer></script>
+<script src="https://availabooks.org/dev/page-volume.js" defer></script>
+<script src="https://availabooks.org/dev/system.js" defer></script>
+<script src="https://availabooks.org/dev/websql.js" defer></script>
+<script src="https://availabooks.org/dev/feedback.js" defer></script>
+<script src="https://availabooks.org/dev/annotations-anchor.js" defer></script>
+<script src="https://availabooks.org/dev/annotations.js" defer></script>
+<script type="text/javascript">
+	// `|| location.origin` matters even though https://availabooks.org is
+	// usually "" (root-relative, see the <head> comment above): several
+	// frozen tools/system-files modules (assessment.js, sql.js) branch on
+	// `window.SYSTEM_FILES_BASE` being *truthy* to decide "are we
+	// Cloudflare-hosted at all" before building their own lazy-load URLs —
+	// an empty string would read as false and misroute them into decommissioned
+	// Blogger-JSONP code. This keeps the static tags above root-relative
+	// (fast, no extra hop) while still giving those modules a real,
+	// always-truthy origin to build their own dev-relative
+	// URLs from.
+	const SYSTEM_FILES_BASE = "https://availabooks.org" || location.origin
+	const SYSTEM_VERSION = "dev"
+	// Mirrored onto window so other system modules (sql.js, assessment.js,
+	// etc.) can still build SYSTEM_FILES_BASE/SYSTEM_VERSION-relative URLs
+	// for scripts they only decide to lazily load once the page is already
+	// running (e.g. sql-grader.js).
+	window.SYSTEM_FILES_BASE = SYSTEM_FILES_BASE
+	window.SYSTEM_VERSION = SYSTEM_VERSION
+
+    function loadCrossOrigin(src){
+        const script = document.createElement("script");
+        script.src = src
+        document.head.appendChild(script);
+    }
+
+    // Still needed: other frozen system modules (sql.js, websql.js,
+    // assessment.js) make their own independent Blogger JSONP calls with
+    // &callback=loadCode — this isn't dead code just because our own
+    // system.js/css.css loading stopped using it.
+    function loadCode(x){
+      injectJs(x.feed.entry[0].content.$t)
+    }
+
+    function injectJs(code){
+      const s = document.createElement(`script`)
+      s.replaceChildren(code)
+      document.head.appendChild(s)
+    }
+
+    function loadBook() {
+      // Unlike Blogger, this page's own origin serves book.json as a plain
+      // static JSON asset (see staticSite.js's buildBookJson) — no feed
+      // shape to unwrap, just fetch and hand it to initialize(). Relative
+      // (not root-relative) so it still resolves correctly when served
+      // under a path prefix (e.g. availabooks.org/js/).
+      fetch('book.json')
+        .then((response) => response.json())
+        .then((bookInfo) => initialize(bookInfo));
+    }
+  </script>
+<meta name="availabooks-clip-base" content="audio/">
+</head>
+<body>
+<div id="msg-galley"></div>
+<div class="index-boxnbt">
+<header class="entry-header" style="display:flex;align-items:center;justify-content:space-between;">
+<button type="button" class="material-symbols-outlined menu-button open-menu-button" onclick="showMenu()" aria-label="Contents and tools" aria-controls="menu" aria-expanded="false">menu</button>
+<h1 class="post-title entry-title" itemprop="headline"><span id='title'>Working with Subqueries</span></h1>
+<button type="button" class="material-symbols-outlined menu-button login-button" onclick="handleLogin()" title="Log in" aria-label="Log in" aria-expanded="false">person</button>
+</header>
+<div id="menu" role="dialog" aria-label="Contents and tools" hidden></div>
+<div class="post-body entry-content" data-pagefind-body><h1 data-pagefind-meta="title" data-block-id="oce0g8">Chapter 13: Working with Subqueries</h1><div class="learning" data-block-id="8tlxbj">
+<p>Learning Objectives</p>
+<div class="objectives">
+<ol type="1">
+<li>Describe what a subquery is and how it is used.</li>
+<li>Use a subquery in a WHERE clause to filter a query based on the results of another query.</li>
+<li>Use a subquery as a calculated field to summarize related data for each row of a query result.</li>
+</ol>
+</div>
+</div>
+<h2 data-number="13.1" id="understanding-subqueries" data-block-id="g8jei6"><span class="header-section-number">13.1</span> Understanding Subqueries</h2>
+<p data-block-id="nhgjhq">SELECT statements are SQL queries. All of the SELECT statements you have seen thus far in this book are simple queries — single statements retrieving data from an individual database table (or, in a few cases, using a WHERE clause with a hard-coded list of values).</p>
+<div class="term" data-block-id="2liqhl">
+<blockquote>
+<p><strong>Query</strong> — Any SQL statement. However, the term is usually used to refer to SELECT statements.</p>
+</blockquote>
+</div>
+<p data-block-id="5ivri8">SQL also enables you to create subqueries — queries that are embedded into other queries. Why would you want to do this? The best way to understand this concept is to look at a couple of examples.</p>
+<h2 data-number="13.2" id="filtering-by-subquery" data-block-id="mxf5re"><span class="header-section-number">13.2</span> Filtering by Subquery</h2>
+<p data-block-id="cu1f5m">The museum database used throughout this book is a relational database. Works of art are stored in the work table. Each work is linked to the artist who created it (through artist_id) and the museum where it is displayed (through museum_id). The subject table stores one row for every subject depicted in a work, linked back to the work table through work_id. The work table does not store the artist's name or nationality directly — it only stores an artist_id. The actual artist information is stored in the artist table.</p>
+<p data-block-id="s7ejs1">Now suppose you wanted a list of all the artists who have created a work with the subject "Portrait." What would you have to do to retrieve this information? Here are the steps:</p>
+<ol type="1">
+<li data-block-id="8rl8hh">Retrieve the work_id of all works with a subject of "Portrait."</li>
+<li data-block-id="rjzbqn">Retrieve the artist_id of all the artists who created the works listed in the work_ids returned in the previous step.</li>
+<li data-block-id="4njuyi">Retrieve the artist information for all the artist_ids returned in the previous step.</li>
+</ol>
+<p data-block-id="313w5z">Each of these steps can be executed as a separate query. By doing so, you use the results returned by one SELECT statement to populate the WHERE clause of the next SELECT statement.</p>
+<p data-block-id="whldsx">You can also use subqueries to combine all three queries into one single statement.</p>
+<p data-block-id="i2sjwm">The first SELECT statement should be self-explanatory by now. It retrieves the work_id column for all subject entries with a subject of "Portrait." The output lists the works containing this subject:</p>
+<div class="sourceCode" id="cb1" data-block-id="ncolku"><pre class="sourceCode sql websql data-art"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> work_id</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> subject</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> subject <span class="op">=</span> <span class="st">'Portrait'</span>;</span></code></pre></div>
+<p data-block-id="2th49q">Now that we know which works have the subject "Portrait," the next step is to retrieve the artist IDs associated with those works, say work_id 210 and 224. You can create a SELECT statement as follows:</p>
+<div class="sourceCode" id="cb2" data-block-id="5lw63p"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> artist_id</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> <span class="kw">work</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> work_id <span class="kw">IN</span> (<span class="dv">210</span>, <span class="dv">224</span>);</span></code></pre></div>
+<p data-block-id="unj4ed">Now, combine the two queries by turning the first (the one that returned the work IDs) into a subquery. Look at the following SELECT statement:</p>
+<div class="sourceCode" id="cb3" data-block-id="fqhkh6"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> artist_id</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> <span class="kw">work</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> work_id <span class="kw">IN</span> (<span class="kw">SELECT</span> work_id</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>                  <span class="kw">FROM</span> subject</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>                  <span class="kw">WHERE</span> subject <span class="op">=</span> <span class="st">'Portrait'</span>);</span></code></pre></div>
+<p data-block-id="y7s7hn">Subqueries are always processed starting with the innermost SELECT statement and working outward. When the preceding SELECT statement is processed, the DBMS actually performs two operations.</p>
+<p data-block-id="a6mgms">It first runs the following subquery:</p>
+<div class="sourceCode" id="cb4" data-block-id="o6azwc"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> work_id <span class="kw">FROM</span> subject <span class="kw">WHERE</span> subject <span class="op">=</span> <span class="st">'Portrait'</span></span></code></pre></div>
+<p data-block-id="5juln6">That query returns the work IDs for every work with the subject "Portrait" (in this case, 210 and 224). Those values are then passed to the WHERE clause of the outer query in the comma-delimited format required by the IN operator. The outer query now becomes:</p>
+<div class="sourceCode" id="cb5" data-block-id="wul872"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> artist_id <span class="kw">FROM</span> <span class="kw">work</span> <span class="kw">WHERE</span> work_id <span class="kw">IN</span> (<span class="dv">210</span>, <span class="dv">224</span>)</span></code></pre></div>
+<p data-block-id="6od49p">As you can see, the output is correct and exactly the same as the output returned by the hard-coded WHERE clause above.</p>
+<div class="tip" data-block-id="2j00ih">
+<blockquote>
+<p><strong>Formatting Your SQL.</strong> SELECT statements containing subqueries can be difficult to read and debug, especially as they grow in complexity. Breaking up the queries over multiple lines and indenting the lines appropriately, as shown here, can greatly simplify working with subqueries.</p>
+</blockquote>
+</div>
+<p data-block-id="zm9to6">You now have the IDs of all the artists who created a work with the subject "Portrait." The next step is to retrieve the artist information for each of those artist IDs. You can use a chat with an AI assistant to write the full, combined SELECT statement:</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement to list the full_name and nationality of every artist who has created a work of art with the subject &quot;Portrait.&quot; Use a nested subquery rather than hard-coded IDs." data-block-id="xwzxr5">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement to list the full_name and nationality of every artist who has created a work of art with the subject "Portrait." Use a nested subquery rather than hard-coded IDs.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>To do this, you need three levels of query: one to find the work IDs with the subject "Portrait," one to find the artist IDs for those works, and one to look up the artist information for those artist IDs. Here's the SQL statement:</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> artist_id <span class="kw">IN</span> (<span class="kw">SELECT</span> artist_id</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>                    <span class="kw">FROM</span> <span class="kw">work</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>                    <span class="kw">WHERE</span> work_id <span class="kw">IN</span> (<span class="kw">SELECT</span> work_id</span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>                                      <span class="kw">FROM</span> subject</span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>                                      <span class="kw">WHERE</span> subject <span class="op">=</span> <span class="st">'Portrait'</span>));</span></code></pre></div>
+<p>The innermost subquery finds every work_id with the subject "Portrait." The middle subquery uses those work IDs to find the artist_id of the artist who created each one. The outer query then looks up the full_name and nationality of each of those artists.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-54"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb7" data-block-id="gv1nya"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> artist_id <span class="kw">IN</span> (<span class="kw">SELECT</span> artist_id</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>                    <span class="kw">FROM</span> <span class="kw">work</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>                    <span class="kw">WHERE</span> work_id <span class="kw">IN</span> (<span class="kw">SELECT</span> work_id</span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>                                      <span class="kw">FROM</span> subject</span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>                                      <span class="kw">WHERE</span> subject <span class="op">=</span> <span class="st">'Portrait'</span>));</span></code></pre></div>
+<p data-block-id="g022vc">To execute this SELECT statement, the DBMS had to actually perform three SELECT statements. The innermost subquery returned a list of work IDs that were then used as the WHERE clause for the subquery above it. That subquery returned a list of artist IDs that were used as the WHERE clause for the top-level query. The top-level query actually returned the desired data.</p>
+<p data-block-id="t1r6gr">As you can see, using subqueries in a WHERE clause enables you to write extremely powerful and flexible SQL statements. There is no limit imposed on the number of subqueries that can be nested, although in practice you will find that performance will tell you when you are nesting too deeply.</p>
+<div class="caution" data-block-id="qfaqci">
+<blockquote>
+<p><strong>Single Column Only.</strong> Subquery SELECT statements can only retrieve a single column. Attempting to retrieve multiple columns will return an error.</p>
+</blockquote>
+</div>
+<div class="caution" data-block-id="cmb8m5">
+<blockquote>
+<p><strong>Subqueries and Performance.</strong> The code shown here works, and it achieves the desired result. However, using subqueries is not always the most efficient way to perform this type of data retrieval. More on this in a later lesson on joining tables, where you will revisit this same example.</p>
+</blockquote>
+</div>
+<h2 data-number="13.3" id="using-subqueries-as-calculated-fields" data-block-id="5ub518"><span class="header-section-number">13.3</span> Using Subqueries as Calculated Fields</h2>
+<p data-block-id="60yyp2">Another way to use subqueries is in creating calculated fields. Suppose you wanted to display the total number of works created by every artist in your artist table. Works of art are stored in the work table along with the appropriate artist_id.</p>
+<p data-block-id="1oba7x">To perform this operation, follow these steps:</p>
+<ol type="1">
+<li data-block-id="2o261r">Retrieve the list of artists from the artist table.</li>
+<li data-block-id="4odr7i">For each artist retrieved, count the number of associated works in the work table.</li>
+</ol>
+<p data-block-id="6i669k">As you learned in previous lessons, you can use SELECT COUNT(*) to count rows in a table, and by providing a WHERE clause to filter a specific artist_id, you can count just that artist's works. For example, the following code counts the number of works created by the artist Pierre-Auguste Renoir (artist_id 500):</p>
+<div class="sourceCode" id="cb8" data-block-id="71ae17"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>) <span class="kw">AS</span> number_of_works</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> <span class="kw">work</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> artist_id <span class="op">=</span> <span class="dv">500</span>;</span></code></pre></div>
+<p data-block-id="e5yb5x">To perform that COUNT(<em>) calculation for each artist, use COUNT(</em>) as a subquery. Look at the following code:</p>
+<div class="sourceCode" id="cb9" data-block-id="qgwdn4"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name,</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>       nationality,</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>       (<span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>)</span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>        <span class="kw">FROM</span> <span class="kw">work</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>        <span class="kw">WHERE</span> <span class="kw">work</span>.artist_id <span class="op">=</span> artist.artist_id) <span class="kw">AS</span> number_of_works</span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> full_name;</span></code></pre></div>
+<p data-block-id="w8mriz">This SELECT statement returns three columns for every artist in the artist table: full_name, nationality, and number_of_works. number_of_works is a calculated field that is set by a subquery that is provided in parentheses. That subquery is executed once for every artist retrieved. If there are 421 artists in the artist table, the subquery is executed 421 times.</p>
+<p data-block-id="wek5ir">The WHERE clause in the subquery is a little different from the WHERE clauses used previously because it uses fully qualified column names; instead of just a column name (artist_id), it specifies the table and the column name (as <code>work.artist_id</code> and <code>artist.artist_id</code>). The following WHERE clause tells SQL to compare the artist_id in the work table to the one currently being retrieved from the artist table:</p>
+<pre data-block-id="jisl8j"><code>WHERE work.artist_id = artist.artist_id</code></pre>
+<p data-block-id="yyigvu">This syntax — the table name and the column name separated by a period — must be used whenever there is possible ambiguity about column names. In this example, there are two artist_id columns, one in artist and one in work. Without fully qualifying the column names, the DBMS assumes you are comparing the artist_id in the work table to itself. Because:</p>
+<pre data-block-id="exq8n7"><code>SELECT COUNT(*) FROM work WHERE artist_id = artist_id</code></pre>
+<p data-block-id="0xhkk5">will always return the total number of works in the work table (the condition is true for every row), the results will not be what you expected:</p>
+<div class="sourceCode" id="cb12" data-block-id="ivbju8"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name,</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>       nationality,</span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>       (<span class="kw">SELECT</span> <span class="fu">COUNT</span>(<span class="op">*</span>)</span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>        <span class="kw">FROM</span> <span class="kw">work</span></span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>        <span class="kw">WHERE</span> artist_id <span class="op">=</span> artist_id) <span class="kw">AS</span> number_of_works</span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> full_name;</span></code></pre></div>
+<p data-block-id="0mk1b6">Although subqueries are extremely useful in constructing this type of SELECT statement, care must be taken to properly qualify ambiguous column names.</p>
+<div class="caution" data-block-id="qrudw6">
+<blockquote>
+<p><strong>Fully Qualified Column Names.</strong> You just saw a very important reason to use fully qualified column names. Without the extra specificity, the wrong results were returned because the DBMS misunderstood what you intended. Sometimes the ambiguity caused by the presence of conflicting column names will actually cause the DBMS to throw an error. For example, this might occur if your WHERE or ORDER BY clause specified a column name that was present in multiple tables. A good rule is that if you are ever working with more than one table in a SELECT statement, then use fully qualified column names to avoid any and all ambiguity.</p>
+</blockquote>
+</div>
+<div class="tip" data-block-id="1lwdf8">
+<blockquote>
+<p><strong>Subqueries May Not Always Be the Best Option.</strong> As explained earlier in this lesson, although the sample code shown here works, it is often not the most efficient way to perform this type of data retrieval. You will revisit this example when you learn about JOINs in later lessons on joining tables.</p>
+</blockquote>
+</div>
+<h2 data-number="13.4" id="summary" data-block-id="lq92bg"><span class="header-section-number">13.4</span> Summary</h2>
+<p data-block-id="1m7ph0">In this lesson, you learned what subqueries are and how to use them. The most common uses for subqueries are in WHERE clause IN operators and for populating calculated columns. You saw examples of both of these types of operations.</p>
+</div>
+</div>
+</body>
+</html>

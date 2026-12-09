@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>SQL and Database Management</title>
+<!-- external libraries -->
+<script src="https://unpkg.com/turndown/dist/turndown.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/vanjs-org/van/public/van-1.6.1.nomodule.min.js" type="text/javascript"></script>
+<!-- font links -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet"/>
+<!-- button icon -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/>
+<link rel="stylesheet" href="https://availabooks.org/dev/css.css"/>
+<script src="https://availabooks.org/dev/reader-store.js" defer></script>
+<script src="https://availabooks.org/dev/synced-storage.js" defer></script>
+<script src="https://availabooks.org/dev/notes-store.js" defer></script>
+<script src="https://availabooks.org/dev/save-status.js" defer></script>
+<script src="https://availabooks.org/dev/page-volume.js" defer></script>
+<script src="https://availabooks.org/dev/system.js" defer></script>
+<script src="https://availabooks.org/dev/websql.js" defer></script>
+<script src="https://availabooks.org/dev/feedback.js" defer></script>
+<script src="https://availabooks.org/dev/annotations-anchor.js" defer></script>
+<script src="https://availabooks.org/dev/annotations.js" defer></script>
+<script type="text/javascript">
+	// `|| location.origin` matters even though https://availabooks.org is
+	// usually "" (root-relative, see the <head> comment above): several
+	// frozen tools/system-files modules (assessment.js, sql.js) branch on
+	// `window.SYSTEM_FILES_BASE` being *truthy* to decide "are we
+	// Cloudflare-hosted at all" before building their own lazy-load URLs —
+	// an empty string would read as false and misroute them into decommissioned
+	// Blogger-JSONP code. This keeps the static tags above root-relative
+	// (fast, no extra hop) while still giving those modules a real,
+	// always-truthy origin to build their own dev-relative
+	// URLs from.
+	const SYSTEM_FILES_BASE = "https://availabooks.org" || location.origin
+	const SYSTEM_VERSION = "dev"
+	// Mirrored onto window so other system modules (sql.js, assessment.js,
+	// etc.) can still build SYSTEM_FILES_BASE/SYSTEM_VERSION-relative URLs
+	// for scripts they only decide to lazily load once the page is already
+	// running (e.g. sql-grader.js).
+	window.SYSTEM_FILES_BASE = SYSTEM_FILES_BASE
+	window.SYSTEM_VERSION = SYSTEM_VERSION
+
+    function loadCrossOrigin(src){
+        const script = document.createElement("script");
+        script.src = src
+        document.head.appendChild(script);
+    }
+
+    // Still needed: other frozen system modules (sql.js, websql.js,
+    // assessment.js) make their own independent Blogger JSONP calls with
+    // &callback=loadCode — this isn't dead code just because our own
+    // system.js/css.css loading stopped using it.
+    function loadCode(x){
+      injectJs(x.feed.entry[0].content.$t)
+    }
+
+    function injectJs(code){
+      const s = document.createElement(`script`)
+      s.replaceChildren(code)
+      document.head.appendChild(s)
+    }
+
+    function loadBook() {
+      // Unlike Blogger, this page's own origin serves book.json as a plain
+      // static JSON asset (see staticSite.js's buildBookJson) — no feed
+      // shape to unwrap, just fetch and hand it to initialize(). Relative
+      // (not root-relative) so it still resolves correctly when served
+      // under a path prefix (e.g. availabooks.org/js/).
+      fetch('book.json')
+        .then((response) => response.json())
+        .then((bookInfo) => initialize(bookInfo));
+    }
+  </script>
+<meta name="availabooks-clip-base" content="audio/">
+</head>
+<body>
+<div id="msg-galley"></div>
+<div class="index-boxnbt">
+<header class="entry-header" style="display:flex;align-items:center;justify-content:space-between;">
+<button type="button" class="material-symbols-outlined menu-button open-menu-button" onclick="showMenu()" aria-label="Contents and tools" aria-controls="menu" aria-expanded="false">menu</button>
+<h1 class="post-title entry-title" itemprop="headline"><span id='title'>Combining Queries</span></h1>
+<button type="button" class="material-symbols-outlined menu-button login-button" onclick="handleLogin()" title="Log in" aria-label="Log in" aria-expanded="false">person</button>
+</header>
+<div id="menu" role="dialog" aria-label="Contents and tools" hidden></div>
+<div class="post-body entry-content" data-pagefind-body><h1 data-pagefind-meta="title" data-block-id="rnlupx">Chapter 17: Combining Queries</h1><div class="learning" data-block-id="fu3gk6">
+<p>Learning Objectives</p>
+<div class="objectives">
+<ol type="1">
+<li>Describe when and why to use combined queries.</li>
+<li>Combine two or more SELECT statements using the UNION operator.</li>
+<li>Describe the rules that govern which SELECT statements can be combined with UNION.</li>
+<li>Use UNION ALL to include duplicate rows in a combined result.</li>
+<li>Sort the results of a combined query.</li>
+</ol>
+</div>
+</div>
+<h2 data-number="17.1" id="understanding-combined-queries" data-block-id="hm6zq0"><span class="header-section-number">17.1</span> Understanding Combined Queries</h2>
+<p data-block-id="lj6fxn">Most SQL queries contain a single SELECT statement that returns data from one or more tables. SQL also enables you to perform multiple queries (multiple SELECT statements) and return the results as a single query result set. These combined queries are usually known as unions or compound queries.</p>
+<p data-block-id="flk9g9">There are basically two scenarios in which you'd use combined queries:</p>
+<ul>
+<li data-block-id="v9z9yo">To return similarly structured data from different tables in a single query</li>
+<li data-block-id="f0x55j">To perform multiple queries against a single table returning the data as one query</li>
+</ul>
+<div class="tip" data-block-id="9r603t">
+<blockquote>
+<p><strong>Combining Queries and Multiple WHERE Conditions.</strong> For the most part, combining two queries to the same table accomplishes the same thing as a single query with multiple WHERE clause conditions. In other words, any SELECT statement with multiple WHERE clauses can also be specified as a combined query, as you'll see in the section that follows.</p>
+</blockquote>
+</div>
+<h2 data-number="17.2" id="creating-combined-queries" data-block-id="r4bube"><span class="header-section-number">17.2</span> Creating Combined Queries</h2>
+<p data-block-id="vg6rv0">SQL queries are combined using the UNION operator. Using UNION, you can specify multiple SELECT statements, and their results can be combined into a single result set.</p>
+<h2 data-number="17.3" id="using-union" data-block-id="95kh6c"><span class="header-section-number">17.3</span> Using UNION</h2>
+<p data-block-id="o0r7yf">Using UNION is simple enough. All you do is specify each SELECT statement and place the keyword UNION between each. Let's look at an example. You need a report on all your French, Italian, and Spanish artists. You also want to include all Impressionist artists, regardless of nationality. Of course, you can create a WHERE clause that will do this, but this time you'll use a UNION instead.</p>
+<p data-block-id="22z3zu">As just explained, creating a UNION involves writing multiple SELECT statements. First, look at the individual statements:</p>
+<div class="sourceCode" id="cb1" data-block-id="trw3pr"><pre class="sourceCode sql websql data-art"><code class="sourceCode sql"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, style</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> nationality <span class="kw">IN</span> (<span class="st">'French'</span>, <span class="st">'Italian'</span>, <span class="st">'Spanish'</span>);</span></code></pre></div>
+<div class="sourceCode" id="cb2" data-block-id="74z8f5"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, style</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> style <span class="op">=</span> <span class="st">'Impressionist'</span>;</span></code></pre></div>
+<p data-block-id="6nnc7o">The first SELECT retrieves all rows for artists of French, Italian, or Spanish nationality by passing those values to the IN clause. The second SELECT uses a simple equality test to find all artists working in the Impressionist style. You'll notice that an artist like Claude Monet — French, and working in the Impressionist style — appears on both outputs, since he meets both WHERE conditions.</p>
+<p data-block-id="1ttv3n">To combine these two statements, you can use a chat with an AI assistant to write the SELECT statement:</p>
+<div class="ai-conversation" data-prompt="Write a SQL statement that combines two queries into one result set using UNION: one that lists French, Italian, and Spanish artists, and one that lists Impressionist artists." data-block-id="y5n13h">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Write a SQL statement that combines two queries into one result set using UNION: one that lists French, Italian, and Spanish artists, and one that lists Impressionist artists.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>You place the keyword UNION between the two SELECT statements. Here's the SQL statement:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, style</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> nationality <span class="kw">IN</span> (<span class="st">'French'</span>, <span class="st">'Italian'</span>, <span class="st">'Spanish'</span>)</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="kw">UNION</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, style</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> style <span class="op">=</span> <span class="st">'Impressionist'</span>;</span></code></pre></div>
+<p>UNION instructs the DBMS to run both SELECT statements and combine their output into a single result set, automatically removing any duplicate rows — so an artist who matches both conditions, like a French Impressionist, will only appear once.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-60"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb4" data-block-id="lsfdln"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, style</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> nationality <span class="kw">IN</span> (<span class="st">'French'</span>, <span class="st">'Italian'</span>, <span class="st">'Spanish'</span>)</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="kw">UNION</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, style</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> style <span class="op">=</span> <span class="st">'Impressionist'</span>;</span></code></pre></div>
+<p data-block-id="1b9kll">The preceding statement is made up of both of the previous SELECT statements separated by the UNION keyword. UNION instructs the DBMS to execute both SELECT statements and combine the output into a single query result set.</p>
+<p data-block-id="yrhcfh">As a point of reference, here is the same query using a single WHERE clause with an OR condition instead of a UNION:</p>
+<div class="sourceCode" id="cb5" data-block-id="61setq"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, style</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> nationality <span class="kw">IN</span> (<span class="st">'French'</span>, <span class="st">'Italian'</span>, <span class="st">'Spanish'</span>) <span class="kw">OR</span> style <span class="op">=</span> <span class="st">'Impressionist'</span>;</span></code></pre></div>
+<p data-block-id="8snyhv">In our simple example, the UNION might actually be more complicated than using a WHERE clause. But with more complex filtering conditions, or if the data is being retrieved from multiple tables (and not just a single table), the UNION could have made the process much simpler indeed.</p>
+<div class="tip" data-block-id="i53s1h">
+<blockquote>
+<p><strong>UNION Limits.</strong> There is no standard SQL limit to the number of SELECT statements that can be combined with UNION statements. However, it is best to consult your DBMS documentation to ensure that it does not enforce any maximum statement restrictions of its own.</p>
+</blockquote>
+</div>
+<div class="caution" data-block-id="5g8glo">
+<blockquote>
+<p><strong>Performance Issues.</strong> Most good DBMSs use an internal query optimizer to combine the SELECT statements before they are even processed. In theory, this means that from a performance perspective, there should be no real difference between using multiple WHERE clause conditions or a UNION. In practice, though, most query optimizers don't always do as good a job as they should. Your best bet is to test both methods to see which will work best for you.</p>
+</blockquote>
+</div>
+<h2 data-number="17.4" id="union-rules" data-block-id="64pgtb"><span class="header-section-number">17.4</span> UNION Rules</h2>
+<p data-block-id="kz7w7i">As you can see, unions are very easy to use. But there are a few rules governing exactly which can be combined:</p>
+<ul>
+<li data-block-id="bb257o">A UNION must be composed of two or more SELECT statements, each separated by the keyword UNION (so, if you're combining four SELECT statements, you would use three UNION keywords).</li>
+<li data-block-id="mlxur4">Each query in a UNION must contain the same columns, expressions, or aggregate functions (and some DBMSs even require that columns be listed in the same order).</li>
+<li data-block-id="34dl1g">Column datatypes must be compatible. They need not be the same name or the exact same type, but they must be of a type that the DBMS can implicitly convert (for example, different numeric types or different date types).</li>
+</ul>
+<div class="note" data-block-id="fi6cfr">
+<blockquote>
+<p><strong>UNION Column Names.</strong> If SELECT statements that are combined with a UNION have different column names, what name is actually returned? For example, if one statement contained <code>SELECT full_name</code> and the next used <code>SELECT artist_name</code>, what would be the name of the combined returned column?</p>
+<p>The answer is that the first name is used, so in our example the combined column would be named full_name, even though the second SELECT used a different name. This also means that you can use an alias on the first name to set the returned column name as needed.</p>
+<p>This behavior has another interesting side effect. Because the first set of column names are used, only those names can be specified when sorting. Again, in our example, you could use <code>ORDER BY full_name</code> to sort the combined results, but <code>ORDER BY artist_name</code> would display an error message because there is no column artist_name in the combined results.</p>
+</blockquote>
+</div>
+<p data-block-id="uioghm">Aside from these basic rules and restrictions, unions can be used for any data retrieval tasks.</p>
+<h2 data-number="17.5" id="including-or-eliminating-duplicate-rows" data-block-id="q1vldp"><span class="header-section-number">17.5</span> Including or Eliminating Duplicate Rows</h2>
+<p data-block-id="fe9g10">Go back to the preceding section titled "Using UNION" and look at the sample SELECT statements used. You'll notice that when executed individually, the first SELECT statement returns three rows, and the second SELECT statement returns two rows. However, when the two SELECT statements are combined with a UNION, only four rows are returned, not five.</p>
+<p data-block-id="1nko4i">The UNION automatically removes any duplicate rows from the query result set (in other words, it behaves just as multiple WHERE clause conditions in a single SELECT would). Because Claude Monet is both French and Impressionist, that row was returned by both SELECT statements. When the UNION was used, the duplicate row was eliminated.</p>
+<p data-block-id="htegpy">This is the default behavior of UNION, but you can change it if you so desire. If you would, in fact, want all occurrences of all matches returned, you could use UNION ALL instead of UNION.</p>
+<p data-block-id="5zvv7z">Look at the following example:</p>
+<div class="sourceCode" id="cb6" data-block-id="v2hn31"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, style</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> nationality <span class="kw">IN</span> (<span class="st">'French'</span>, <span class="st">'Italian'</span>, <span class="st">'Spanish'</span>)</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="kw">UNION</span> <span class="kw">ALL</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, style</span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> style <span class="op">=</span> <span class="st">'Impressionist'</span>;</span></code></pre></div>
+<p data-block-id="x5b0cm">When you use UNION ALL, the DBMS does not eliminate duplicates. Therefore, the preceding example returns five rows, one of them (Claude Monet) occurring twice.</p>
+<div class="tip" data-block-id="n188mm">
+<blockquote>
+<p><strong>UNION Versus WHERE.</strong> At the beginning of this lesson, we said that UNION almost always accomplishes the same thing as multiple WHERE conditions. UNION ALL is the form of UNION that accomplishes what cannot be done with WHERE clauses. If you do, in fact, want all occurrences of matches for every condition (including duplicates), you must use UNION ALL and not WHERE.</p>
+</blockquote>
+</div>
+<h2 data-number="17.6" id="sorting-combined-query-results" data-block-id="t9y2hg"><span class="header-section-number">17.6</span> Sorting Combined Query Results</h2>
+<p data-block-id="h9we4d">SELECT statement output is sorted using the ORDER BY clause. When combining queries with a UNION, you may use only one ORDER BY clause, and it must occur after the final SELECT statement. There is very little point in sorting part of a result set one way and part another way, and so multiple ORDER BY clauses are not allowed.</p>
+<p data-block-id="ojz0ka">The following example sorts the results returned by the previously used UNION:</p>
+<div class="ai-conversation" data-prompt="Adjust the previous UNION query so the combined results are sorted by full_name and then nationality." data-block-id="f010b7">
+<blockquote><div class="ai-prompt"><span class="ai-prompt-text">Adjust the previous UNION query so the combined results are sorted by full_name and then nationality.</span><span class="ai-prompt-x material-symbols-outlined" onclick="copyThisPrompt(event)">send</span></div>
+<p>You add a single ORDER BY clause after the final SELECT statement — it will apply to the combined result set as a whole. Here's the SQL statement:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, style</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> nationality <span class="kw">IN</span> (<span class="st">'French'</span>, <span class="st">'Italian'</span>, <span class="st">'Spanish'</span>)</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="kw">UNION</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, style</span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> style <span class="op">=</span> <span class="st">'Impressionist'</span></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> full_name, nationality;</span></code></pre></div>
+<p>Even though the ORDER BY clause appears to belong only to the last SELECT statement, the DBMS uses it to sort all of the rows returned by the entire UNION.</p>
+</blockquote>
+</div>
+<p data-block-id="lfy8rq-61"><strong>Try the SQL statement.</strong></p>
+<div class="sourceCode" id="cb8" data-block-id="54ywxy"><pre class="sourceCode sql websql"><code class="sourceCode sql"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, style</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> nationality <span class="kw">IN</span> (<span class="st">'French'</span>, <span class="st">'Italian'</span>, <span class="st">'Spanish'</span>)</span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="kw">UNION</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> full_name, nationality, style</span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="kw">FROM</span> artist</span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> style <span class="op">=</span> <span class="st">'Impressionist'</span></span>
+<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a><span class="kw">ORDER</span> <span class="kw">BY</span> full_name, nationality;</span></code></pre></div>
+<p data-block-id="a7dywh">This UNION takes a single ORDER BY clause after the final SELECT statement. Even though the ORDER BY appears to be a part of only that last SELECT statement, the DBMS will in fact use it to sort all the results returned by all the SELECT statements.</p>
+<div class="note" data-block-id="g9f0jo">
+<blockquote>
+<p><strong>Other UNION Types.</strong> PostgreSQL supports two additional types of UNION. EXCEPT can be used to retrieve only the rows that exist in the first query but not in the second (some other DBMSs, notably Oracle, call this same operation MINUS instead — PostgreSQL uses EXCEPT), and INTERSECT can be used to retrieve only the rows that exist in both queries. In practice, however, these UNION types are rarely used because the same results can be accomplished using joins.</p>
+</blockquote>
+</div>
+<div class="tip" data-block-id="xc7p5t">
+<blockquote>
+<p><strong>Working with Multiple Tables.</strong> For simplicity's sake, the examples in this lesson have all used UNION to combine multiple queries on the same table. In practice, UNION is really useful when you need to combine data from multiple tables, even tables with mismatched column names, in which case you can combine UNION with aliases to retrieve a single set of results.</p>
+</blockquote>
+</div>
+<h2 data-number="17.7" id="summary" data-block-id="hma823"><span class="header-section-number">17.7</span> Summary</h2>
+<p data-block-id="v5pj43">In this lesson, you learned how to combine SELECT statements with the UNION operator. Using UNION, you can return the results of multiple queries as one combined query, either including or excluding duplicates. The use of UNION can greatly simplify complex WHERE clauses and retrieval of data from multiple tables.</p>
+</div>
+</div>
+</body>
+</html>
