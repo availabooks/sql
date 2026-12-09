@@ -1,5 +1,5 @@
 ---
-_$_import: websql, abby
+_$_import: websql
 ---
 
 ::: {.learning} 
@@ -308,12 +308,3 @@ FROM   museum;
 ## Summary
 
 This lesson covered simple SQL statements that retrieve data from a database. It described how to retrieve a single column and multiple columns from a table, and how to use the wildcard character to retrieve every column on a table. It also covered how to use `DISTINCT` to retrieve only unique rows, and how to embed comments in a SQL statement.
-
-
-
-## Abby Chapter Embed
-
-```abby {book="availabook-db" section="sql-retrieving-sorting-data-oral-debrief"}
-```
-
-# Retrieving Data

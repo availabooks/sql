@@ -2,8 +2,6 @@
 _$_import: websql
 ---
 
-# Filtering Data
-
 ::: {.learning} 
 Learning Objectives
 
